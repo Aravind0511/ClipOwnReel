@@ -275,6 +275,13 @@ input {
     color: var(--text-primary);
 }
 
+.nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
 .badge-tag {
     display: inline-flex;
     align-items: center;
@@ -2047,14 +2054,64 @@ input {
         max-width: 320px;
         margin: 0 auto;
     }
+    .footer-top-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 36px;
+    }
+    .footer-brand {
+        grid-column: 1 / -1;
+        max-width: 100%;
+    }
 }
 
 @media (max-width: 640px) {
+    .container {
+        padding: 0 16px;
+    }
     .site-header {
-        height: 68px;
+        height: 64px;
+    }
+    .nav-wrapper {
+        gap: 8px;
+    }
+    .logo {
+        gap: 8px;
+    }
+    .logo-brand-wrap {
+        width: 36px;
+        height: 36px;
+        padding: 4px;
+    }
+    .logo-text {
+        font-size: 1.25rem;
     }
     .nav-links {
         display: none;
+    }
+    .nav-actions {
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    .btn-settings {
+        padding: 5px 10px;
+        font-size: 0.78rem;
+        gap: 5px;
+    }
+    .btn-settings svg {
+        width: 13px;
+        height: 13px;
+    }
+    .badge-tag {
+        padding: 5px 9px;
+        font-size: 0.75rem;
+        gap: 5px;
+    }
+    .badge-tag-extra {
+        display: none;
+    }
+    .status-dot {
+        width: 6px;
+        height: 6px;
     }
     .download-form {
         flex-direction: column;
@@ -2074,7 +2131,130 @@ input {
         gap: 8px;
     }
     .hero-section {
-        padding: 50px 0 40px;
+        padding: 45px 0 35px;
+    }
+    .hero-title {
+        font-size: 1.75rem;
+        line-height: 1.25;
+    }
+    .hero-subtitle {
+        font-size: 0.9rem;
+    }
+
+    /* Mobile Footer Layout */
+    .site-footer {
+        padding: 45px 0 25px;
+    }
+    .footer-content {
+        gap: 28px;
+    }
+    .footer-top-grid {
+        grid-template-columns: 1fr;
+        gap: 28px;
+    }
+    .footer-brand {
+        max-width: 100%;
+    }
+    .footer-desc {
+        font-size: 0.88rem;
+        margin-top: 10px;
+    }
+    .footer-pill {
+        margin-top: 14px;
+        font-size: 0.74rem;
+        padding: 5px 12px;
+    }
+    .footer-col-title {
+        font-size: 1rem;
+        margin-bottom: 12px;
+    }
+    .footer-links-list {
+        gap: 10px;
+    }
+    .footer-links-list li a {
+        font-size: 0.88rem;
+        padding: 3px 0;
+    }
+    .contact-card {
+        padding: 16px;
+        gap: 12px;
+    }
+    .contact-item {
+        gap: 10px;
+    }
+    .contact-icon-wrap {
+        width: 32px;
+        height: 32px;
+    }
+    .contact-icon-wrap svg {
+        width: 15px;
+        height: 15px;
+    }
+    .contact-label {
+        font-size: 0.68rem;
+    }
+    .contact-value {
+        font-size: 0.85rem;
+        word-break: break-word;
+    }
+    .contact-social-row {
+        gap: 8px;
+        padding-top: 10px;
+    }
+    .btn-social {
+        padding: 8px 10px;
+        font-size: 0.78rem;
+    }
+    .footer-disclaimer {
+        padding-top: 20px;
+        font-size: 0.76rem;
+        line-height: 1.55;
+        gap: 14px;
+    }
+    .footer-bottom-bar {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 10px;
+        padding-top: 8px;
+    }
+    .copyright {
+        font-size: 0.78rem;
+        order: 1;
+    }
+    .footer-legal-links {
+        order: 2;
+        gap: 8px;
+    }
+    .developer-credit {
+        font-size: 0.78rem;
+        order: 3;
+    }
+}
+
+@media (max-width: 380px) {
+    .container {
+        padding: 0 12px;
+    }
+    .logo-text {
+        font-size: 1.15rem;
+    }
+    .logo-brand-wrap {
+        width: 32px;
+        height: 32px;
+    }
+    .nav-actions {
+        gap: 4px;
+    }
+    .btn-settings {
+        padding: 4px 7px;
+        font-size: 0.74rem;
+        gap: 4px;
+    }
+    .badge-tag {
+        padding: 4px 6px;
+        font-size: 0.7rem;
+        gap: 4px;
     }
 }
 
