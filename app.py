@@ -19,6 +19,7 @@ from extractor import (
     clean_instagram_url,
     shortcode_to_media_id,
     is_valid_instagram_cookie,
+    BROWSER_HEADERS,
 )
 from trimmer import trim_media
 from ffmpeg_utils import ensure_ffmpeg, mux_video_audio, extract_mp3_audio, NoAudioStreamError
@@ -33,7 +34,7 @@ ensure_ffmpeg()
 app = FastAPI(
     title="ClipOwn API",
     description="Modern Instagram Video & Reel Downloader API",
-    version="1.1.2"
+    version="1.1.3"
 )
 
 # Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
@@ -233,8 +234,10 @@ async def download_media(
                     "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
                 }
             )
-        except Exception:
-            # If audio muxing fails, gracefully fall back to direct video stream
+        except Exception as e:
+            print(f"Video and audio muxing error: {e}")
+            if "dash" in clean_url.lower() or "vp09" in clean_url.lower() or "m367" in clean_url.lower():
+                raise HTTPException(status_code=500, detail=f"Failed to mux video and audio tracks: {str(e)}")
             pass
 
     # 3. Progressive Video or Direct Streaming
@@ -504,7 +507,7 @@ async def save_cookie(payload: CookiePayload):
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.2"}
+    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.3"}
 
 @app.get("/api/proxy-image")
 async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
@@ -578,7 +581,7 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
     has_audio_in_manifest = False
     manifest_len = 0
     try:
-        ydl_opts = {'quiet': True, 'skip_download': True, 'no_warnings': True}
+        ydl_opts = {'quiet': True, 'skip_download': True, 'no_warnings': True, 'http_headers': BROWSER_HEADERS}
         if os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
             ydl_opts['cookiefile'] = COOKIE_FILE_PATH
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -599,7 +602,7 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
 
     formats_no_cookie = []
     try:
-        with yt_dlp.YoutubeDL({'quiet': True, 'skip_download': True, 'no_warnings': True}) as ydl_nc:
+        with yt_dlp.YoutubeDL({'quiet': True, 'skip_download': True, 'no_warnings': True, 'http_headers': BROWSER_HEADERS}) as ydl_nc:
             info_nc = ydl_nc.extract_info(url, download=False)
             formats_no_cookie = [{
                 'id': f.get('format_id'),

@@ -15,6 +15,16 @@ from ffmpeg_utils import ensure_ffmpeg
 
 COOKIE_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
 
+BROWSER_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'Sec-Fetch-Mode': 'navigate',
+    'Sec-Fetch-Site': 'none',
+    'Sec-Fetch-Dest': 'document',
+    'Referer': 'https://www.instagram.com/',
+}
+
 # Global media metadata registry to auto-resolve clip offset and duration
 MEDIA_REGISTRY = {}
 
@@ -343,7 +353,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                     separate_audio_url = music_url
                     audio_start_offset = 0.0
                 else:
-                    best_audio_url = video_sd
+                    best_audio_url = None
                     separate_audio_url = None
                     audio_start_offset = 0.0
 
@@ -383,7 +393,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                     'size': '~ 18.5 MB',
                     'has_audio': bool(best_audio_url),
                     'dash_audio_url': dash_audio_url,
-                    'auth_required': False,
+                    'auth_required': not bool(best_audio_url),
                     'download_url_hd': video_hd,
                     'download_url_sd': video_sd,
                     'download_url_audio': best_audio_url,
@@ -476,6 +486,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             'skip_download': True,
             'no_warnings': True,
             'ffmpeg_location': ffmpeg_bin,
+            'http_headers': BROWSER_HEADERS,
         }
         cookie_temp_file = None
         if cookie_try:
@@ -499,10 +510,47 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                     or (f.get('vcodec') == 'none' and f.get('acodec') and f.get('acodec') != 'none')
                 )
             ]
+
+            # If yt-dlp did not extract dedicated audio, fallback to direct MPD XML extraction from HTML
+            if not audio_formats:
+                try:
+                    r_page = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
+                    if r_page.status_code == 200:
+                        dash_pattern = re.compile(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"')
+                        for manifest_raw in dash_pattern.findall(r_page.text):
+                            try:
+                                xml_content = json.loads(f'"{manifest_raw}"')
+                                root = ET.fromstring(xml_content)
+                                for rep in root.iter():
+                                    if rep.tag.endswith('Representation'):
+                                        rep_id = rep.attrib.get('id', '')
+                                        mime = rep.attrib.get('mimeType', '')
+                                        w = int(rep.attrib.get('width', 0) or 0)
+                                        h = int(rep.attrib.get('height', 0) or 0)
+                                        bw = int(rep.attrib.get('bandwidth', 0) or 0)
+                                        if (w == 0 and h == 0) or 'audio' in mime.lower() or rep_id.endswith('a'):
+                                            for b_elem in rep.iter():
+                                                if b_elem.tag.endswith('BaseURL') and b_elem.text:
+                                                    dash_a_url = b_elem.text.strip()
+                                                    audio_formats.append({
+                                                        'format_id': f'dash-{rep_id}',
+                                                        'url': dash_a_url,
+                                                        'vcodec': 'none',
+                                                        'acodec': 'mp4a.40.5',
+                                                        'tbr': bw // 1000 if bw else 64,
+                                                        'ext': 'm4a',
+                                                        'format_note': 'DASH audio'
+                                                    })
+                                                    break
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
             if audio_formats:
                 audio_formats.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
 
-            # 2. Progressive streams (contains both video and synchronized AAC audio)
+            # 2. Progressive streams (may contain video only on cloud hosts or video+audio)
             progressive_formats = [
                 f for f in formats
                 if f.get('url') and (
@@ -510,6 +558,12 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                     or 'progressive' in f.get('url', '').lower()
                     or (f.get('format_note') != 'DASH video' and not str(f.get('format_id', '')).endswith(('v', 'a')))
                 )
+            ]
+
+            # Progressive streams that GENUINELY contain an audio track
+            progressive_audio_formats = [
+                f for f in progressive_formats
+                if f.get('acodec') and f.get('acodec') != 'none'
             ]
 
             # 3. DASH video-only streams (e.g. 1080p, requires audio track mux)
@@ -532,13 +586,16 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
 
             # Determine best audio URL:
             # 1. Dedicated master audio stream (contains voice + BGM!) is highest priority!
-            # 2. Progressive format URL (contains authentic synchronized AAC audio track!)
+            # 2. Progressive format URL ONLY if it genuinely has an audio stream
             if audio_formats:
                 best_audio_url = audio_formats[-1]['url']
-            elif progressive_formats:
-                best_audio_url = progressive_formats[0]['url']
+                has_dedicated_audio = True
+            elif progressive_audio_formats:
+                best_audio_url = progressive_audio_formats[-1]['url']
+                has_dedicated_audio = False
             else:
                 best_audio_url = None
+                has_dedicated_audio = False
 
             has_audio = (best_audio_url is not None)
 
@@ -548,22 +605,26 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 video_hd = best_dash['url']
                 hd_height = best_dash.get('height') or 1080
                 hd_width = best_dash.get('width') or 1920
-                separate_audio_url = best_audio_url
+                separate_audio_url = best_audio_url if has_audio else None
             elif progressive_formats:
                 video_hd = progressive_formats[-1]['url']
                 hd_height = progressive_formats[-1].get('height') or 720
                 hd_width = progressive_formats[-1].get('width') or 1280
-                separate_audio_url = None
+                # If progressive format lacks audio, but we have dedicated master audio, attach it for muxing!
+                if has_dedicated_audio and not progressive_audio_formats:
+                    separate_audio_url = best_audio_url
+                else:
+                    separate_audio_url = None
             elif any_video_formats:
                 video_hd = any_video_formats[-1]['url']
                 hd_height = any_video_formats[-1].get('height') or 720
                 hd_width = any_video_formats[-1].get('width') or 1280
-                separate_audio_url = best_audio_url
+                separate_audio_url = best_audio_url if has_audio else None
             else:
                 video_hd = info.get('url')
                 hd_height = info.get('height') or 1080
                 hd_width = info.get('width') or 1920
-                separate_audio_url = best_audio_url
+                separate_audio_url = best_audio_url if has_audio else None
 
             # Determine SD video stream
             if progressive_formats:
@@ -572,6 +633,9 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 video_sd = dash_video_formats[0]['url']
             else:
                 video_sd = video_hd
+
+            # If SD video lacks audio, but we have dedicated audio stream, set sd_audio_url
+            sd_audio_url = best_audio_url if (has_dedicated_audio and not progressive_audio_formats) else None
 
             preview_url = video_sd or video_hd
 
@@ -608,7 +672,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 "download_url_sd": video_sd,
                 "download_url_audio": best_audio_url,
                 "separate_audio_url": separate_audio_url,
-                "sd_audio_url": None,
+                "sd_audio_url": sd_audio_url,
                 "preview_url": preview_url,
                 "direct_link": normalized_url,
                 "source": "instagram_ytdlp"

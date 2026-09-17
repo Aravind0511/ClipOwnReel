@@ -770,8 +770,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!currentMedia) return;
         showToast('Initiating 720p Video download (with synchronized audio)...', 'success');
         let downloadPath = `/api/download?url=${encodeURIComponent(currentMedia.download_url_sd || currentMedia.direct_link)}&filename=clipown_720p_${currentMedia.shortcode || 'video'}.mp4&media_type=video&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
-        const audioToUse = currentMedia.download_url_audio || currentMedia.separate_audio_url;
-        if (audioToUse) {
+        const audioToUse = currentMedia.separate_audio_url || currentMedia.sd_audio_url || currentMedia.download_url_audio;
+        if (audioToUse && audioToUse !== (currentMedia.download_url_sd || currentMedia.direct_link)) {
             downloadPath += `&audio_url=${encodeURIComponent(audioToUse)}`;
         }
         if (currentMedia.audio_start_offset != null) {
@@ -882,7 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
             previewVideo.muted = false;
             previewVideo.volume = 1.0;
             const videoSource = data.preview_url || data.download_url_sd || data.download_url_hd || data.direct_link;
-            const audioSource = data.separate_audio_url || null;
+            const audioSource = data.separate_audio_url || data.sd_audio_url || (data.download_url_audio && data.download_url_audio !== videoSource ? data.download_url_audio : null);
             let streamEndpoint = `/api/stream?url=${encodeURIComponent(videoSource)}&shortcode=${encodeURIComponent(data.shortcode || '')}`;
             if (audioSource) {
                 streamEndpoint += `&audio_url=${encodeURIComponent(audioSource)}`;
