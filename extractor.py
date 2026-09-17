@@ -9,6 +9,10 @@ import tempfile
 import uuid
 import xml.etree.ElementTree as ET
 import requests
+try:
+    from curl_cffi import requests as curl_requests
+except ImportError:
+    curl_requests = None
 import json
 import yt_dlp
 from ffmpeg_utils import ensure_ffmpeg
@@ -514,10 +518,22 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             # If yt-dlp did not extract dedicated audio, fallback to direct MPD XML extraction from HTML
             if not audio_formats:
                 try:
-                    r_page = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
-                    if r_page.status_code == 200:
+                    html_text = ""
+                    if curl_requests:
+                        try:
+                            r_curl = curl_requests.get(normalized_url, impersonate="chrome", timeout=12)
+                            if r_curl.status_code == 200 and len(r_curl.text) > 1000:
+                                html_text = r_curl.text
+                        except Exception:
+                            pass
+                    if not html_text:
+                        r_page = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
+                        if r_page.status_code == 200:
+                            html_text = r_page.text
+
+                    if html_text:
                         dash_pattern = re.compile(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"')
-                        for manifest_raw in dash_pattern.findall(r_page.text):
+                        for manifest_raw in dash_pattern.findall(html_text):
                             try:
                                 xml_content = json.loads(f'"{manifest_raw}"')
                                 root = ET.fromstring(xml_content)
@@ -560,10 +576,10 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 )
             ]
 
-            # Progressive streams that GENUINELY contain an audio track
+            # Progressive streams that are NOT explicitly marked video-only
             progressive_audio_formats = [
                 f for f in progressive_formats
-                if f.get('acodec') and f.get('acodec') != 'none'
+                if f.get('acodec') != 'none'
             ]
 
             # 3. DASH video-only streams (e.g. 1080p, requires audio track mux)
@@ -586,12 +602,16 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
 
             # Determine best audio URL:
             # 1. Dedicated master audio stream (contains voice + BGM!) is highest priority!
-            # 2. Progressive format URL ONLY if it genuinely has an audio stream
+            # 2. Progressive format URL where acodec != 'none'
+            # 3. Any progressive format URL fallback
             if audio_formats:
                 best_audio_url = audio_formats[-1]['url']
                 has_dedicated_audio = True
             elif progressive_audio_formats:
                 best_audio_url = progressive_audio_formats[-1]['url']
+                has_dedicated_audio = False
+            elif progressive_formats:
+                best_audio_url = progressive_formats[0]['url']
                 has_dedicated_audio = False
             else:
                 best_audio_url = None
