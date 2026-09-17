@@ -57,6 +57,15 @@ def get_media_meta(identifier: str) -> dict:
             return v
     return {}
 
+def is_valid_instagram_cookie(cookie_str: str) -> bool:
+    """Validates that a cookie string contains a genuine Instagram sessionid."""
+    if not cookie_str or not isinstance(cookie_str, str):
+        return False
+    c = cookie_str.strip()
+    if len(c) < 10:
+        return False
+    return "sessionid" in c or ("=" not in c and len(c) > 15)
+
 def convert_to_netscape_content(cookie_str: str) -> str:
     """
     Converts a raw cookie string, key-value pairs, or raw sessionid into standard Netscape format.
@@ -144,7 +153,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
         except Exception:
             pass
 
-    if not raw_cookie:
+    if not raw_cookie or not is_valid_instagram_cookie(raw_cookie):
         return None
 
     sessionid = ""
@@ -437,18 +446,29 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
     if not effective_cookie and os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
         try:
             with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
-                effective_cookie = f.read().strip()
+                content = f.read().strip()
+                if is_valid_instagram_cookie(content):
+                    effective_cookie = content
+                else:
+                    try:
+                        os.remove(COOKIE_FILE_PATH)
+                    except OSError:
+                        pass
         except Exception:
             pass
+
+    if effective_cookie and not is_valid_instagram_cookie(effective_cookie):
+        effective_cookie = None
 
     ffmpeg_bin = ensure_ffmpeg()
 
     # Pass 1: Try without cookies first (web player gets complete master audio track with voice + BGM)
-    # Pass 2: If restricted/login required, try with cookies
+    # Pass 2: If restricted/login required, try with cookies (only if valid sessionid is present)
     cookie_attempts = [None]
-    if effective_cookie and len(effective_cookie.strip()) > 10:
+    if effective_cookie:
         cookie_attempts.append(effective_cookie)
 
+    first_pass_res = None
     last_error = None
     for cookie_try in cookie_attempts:
         ydl_opts = {
@@ -519,18 +539,13 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 if f.get('url') and (f.get('vcodec') != 'none' or 'v' in str(f.get('format_id', '')))
             ]
 
-            # Determine best audio URL:
-            # Dedicated master audio stream (contains voice + BGM!) is highest priority!
+            # Determine best audio URL
             if audio_formats:
                 best_audio_url = audio_formats[-1]['url']
             elif progressive_audio_formats:
                 best_audio_url = progressive_audio_formats[-1]['url']
             else:
                 best_audio_url = None
-
-            # If pass 1 (unauthenticated) produced no audio streams, retry with cookies if available
-            if not best_audio_url and cookie_try is None and len(cookie_attempts) > 1:
-                continue
 
             has_audio = (best_audio_url is not None)
 
@@ -605,10 +620,20 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 "direct_link": normalized_url,
                 "source": "instagram_ytdlp"
             }
+
+            # If pass 1 (unauthenticated) produced no audio streams, preserve it and retry with cookies if available
+            if not best_audio_url and cookie_try is None and len(cookie_attempts) > 1:
+                first_pass_res = res
+                continue
+
             register_media_meta(shortcode, res)
             return res
         except Exception as e:
             last_error = e
+            # If cookie attempt failed with JSONDecodeError or anything, return the successful first pass!
+            if first_pass_res:
+                register_media_meta(shortcode, first_pass_res)
+                return first_pass_res
             continue
         finally:
             if cookie_temp_file and os.path.exists(cookie_temp_file):
@@ -617,8 +642,15 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 except OSError:
                     pass
 
+    # If all passes completed and we had a valid first pass result, return it!
+    if first_pass_res:
+        register_media_meta(shortcode, first_pass_res)
+        return first_pass_res
+
     err_text = str(last_error) if last_error else "Unknown error"
-    if "login" in err_text.lower() or "empty media response" in err_text.lower():
+    if "jsondecodeerror" in err_text.lower() or "expecting value in ''" in err_text.lower() or "empty media response" in err_text.lower():
+        msg = "Instagram temporarily restricted access for this post on unauthenticated requests. Please add an Instagram session cookie in Settings to download."
+    elif "login" in err_text.lower() or "private" in err_text.lower():
         msg = "This Instagram video is restricted or from a private account. Please add your session cookie in Settings to download."
     else:
         msg = f"Failed to extract video: {err_text.splitlines()[-1] if err_text else 'Unknown error'}"

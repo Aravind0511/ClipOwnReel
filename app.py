@@ -18,6 +18,7 @@ from extractor import (
     get_media_meta,
     clean_instagram_url,
     shortcode_to_media_id,
+    is_valid_instagram_cookie,
 )
 from trimmer import trim_media
 from ffmpeg_utils import ensure_ffmpeg, mux_video_audio, extract_mp3_audio, NoAudioStreamError
@@ -49,8 +50,9 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # In-memory or env-based cookie store (supports INSTAGRAM_COOKIE and INSTAGRAM_SESSIONID)
-ACTIVE_COOKIE = (os.environ.get("INSTAGRAM_COOKIE", "") or os.environ.get("INSTAGRAM_SESSIONID", "")).strip()
-if ACTIVE_COOKIE:
+raw_env_cookie = (os.environ.get("INSTAGRAM_COOKIE", "") or os.environ.get("INSTAGRAM_SESSIONID", "")).strip()
+if raw_env_cookie and is_valid_instagram_cookie(raw_env_cookie):
+    ACTIVE_COOKIE = raw_env_cookie
     try:
         netscape_data = convert_to_netscape_content(ACTIVE_COOKIE)
         with open(COOKIE_FILE_PATH, "w", encoding="utf-8") as f:
@@ -58,6 +60,17 @@ if ACTIVE_COOKIE:
         print("Loaded authenticated Instagram cookie from environment variable.")
     except Exception as e:
         print(f"Failed to initialize Instagram cookie from environment: {e}")
+else:
+    ACTIVE_COOKIE = ""
+    if os.path.exists(COOKIE_FILE_PATH):
+        try:
+            with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
+                c_content = f.read()
+            if not is_valid_instagram_cookie(c_content):
+                os.remove(COOKIE_FILE_PATH)
+                print("Cleaned up invalid cookie file lacking sessionid.")
+        except Exception:
+            pass
 
 class CookiePayload(BaseModel):
     cookie: str
@@ -96,7 +109,7 @@ async def fetch_info(
     
     # Check client cookie or header or ACTIVE_COOKIE
     req_cookie = (cookie if isinstance(cookie, str) else None) or request.headers.get("X-IG-Cookie") or ACTIVE_COOKIE
-    if req_cookie and isinstance(req_cookie, str) and req_cookie.strip():
+    if req_cookie and isinstance(req_cookie, str) and is_valid_instagram_cookie(req_cookie):
         cookie_clean = req_cookie.strip()
         if not ACTIVE_COOKIE or ACTIVE_COOKIE != cookie_clean:
             ACTIVE_COOKIE = cookie_clean
@@ -106,6 +119,8 @@ async def fetch_info(
                     f.write(netscape_data)
             except Exception:
                 pass
+    else:
+        req_cookie = ACTIVE_COOKIE if (ACTIVE_COOKIE and is_valid_instagram_cookie(ACTIVE_COOKIE)) else None
 
     # Basic Instagram URL validation
     ig_pattern = r"(?:https?:\/\/)?(?:www\.)?(?:instagram\.com)\/(?:share\/)?(?:p|reels?|tv|stories)\/([A-Za-z0-9_-]+)"
@@ -442,7 +457,15 @@ async def get_cookie_status():
     """
     Returns whether an authenticated Instagram session cookie is active.
     """
-    has_cookie = bool(ACTIVE_COOKIE or (os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10))
+    has_cookie = False
+    if ACTIVE_COOKIE and is_valid_instagram_cookie(ACTIVE_COOKIE):
+        has_cookie = True
+    elif os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
+        try:
+            with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
+                has_cookie = is_valid_instagram_cookie(f.read())
+        except Exception:
+            pass
     return {"has_cookie": has_cookie}
 
 @app.post("/api/settings/cookie")
@@ -462,7 +485,13 @@ async def save_cookie(payload: CookiePayload):
             except OSError:
                 pass
         return {"success": True, "message": "Cookie cleared successfully!"}
-    
+
+    if not is_valid_instagram_cookie(cookie_str):
+        return {
+            "success": False,
+            "message": "Invalid Instagram cookie format. Please ensure your cookie string includes your 'sessionid'."
+        }
+
     ACTIVE_COOKIE = cookie_str
     try:
         netscape_data = convert_to_netscape_content(ACTIVE_COOKIE)

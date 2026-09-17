@@ -112,12 +112,23 @@ document.addEventListener('DOMContentLoaded', () => {
     // Load saved cookie preference & auto-sync to backend
     const savedCookie = localStorage.getItem('clipown_ig_cookie');
     if (savedCookie) {
-        if (cookieInput) cookieInput.value = savedCookie;
-        fetch(getEndpointUrl('/api/settings/cookie'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ cookie: savedCookie })
-        }).catch(() => {});
+        const isValidCookie = (savedCookie.includes('sessionid') || (!savedCookie.includes('=') && savedCookie.trim().length > 15));
+        if (!isValidCookie) {
+            localStorage.removeItem('clipown_ig_cookie');
+            if (cookieInput) cookieInput.value = '';
+        } else {
+            if (cookieInput) cookieInput.value = savedCookie;
+            fetch(getEndpointUrl('/api/settings/cookie'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cookie: savedCookie })
+            }).then(res => res.json()).then(data => {
+                if (data && !data.success) {
+                    localStorage.removeItem('clipown_ig_cookie');
+                    if (cookieInput) cookieInput.value = '';
+                }
+            }).catch(() => {});
+        }
     }
 
     // --------------------------------------------------------------------------
@@ -1201,6 +1212,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (saveCookieBtn) {
         saveCookieBtn.addEventListener('click', async () => {
             const cookieVal = cookieInput ? cookieInput.value.trim() : '';
+            if (!cookieVal) {
+                showToast('Please enter a valid Instagram cookie or sessionid.', 'error');
+                return;
+            }
+            if (!cookieVal.includes('sessionid') && (cookieVal.includes('=') || cookieVal.length <= 15)) {
+                showToast('Cookie must include "sessionid". Please paste your full cookie string or sessionid token.', 'error');
+                return;
+            }
             try {
                 const res = await fetch(getEndpointUrl('/api/settings/cookie'), {
                     method: 'POST',
