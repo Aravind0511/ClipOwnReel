@@ -80,3 +80,26 @@ Instagram frequently limits anonymous public requests. If an Instagram post requ
 3. Press `F12` > **Application** > **Cookies** > copy the value of `sessionid`.
 4. Paste the value in ClipOwn's Settings Modal and click **Save Settings**.
 5. All restricted reels and posts can now be downloaded with full original audio and video streams!
+
+
+
+📜 Copyright & Usage
+
+Copyright © 2026 Aravind. All Rights Reserved.
+
+ClipOwn and its source code are the intellectual property of the project author.
+
+This repository is publicly available for viewing and educational/reference purposes only. You may view the source code on GitHub, but you may not:
+
+- ❌ Copy or reproduce the source code
+- ❌ Modify or create derivative works
+- ❌ Redistribute or republish the source code
+- ❌ Use the source code in another project
+- ❌ Use the source code for commercial purposes
+- ❌ Claim the source code or project as your own
+
+No permission is granted to reuse, copy, modify, distribute, or commercially exploit any part of this project's source code without prior written permission from the author.
+
+For permission to use any part of the code, please contact the project author.
+
+All rights reserved.
