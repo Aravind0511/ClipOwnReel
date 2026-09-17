@@ -502,16 +502,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             if audio_formats:
                 audio_formats.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
 
-            # 2. Progressive streams that ACTUALLY contain audio
-            progressive_audio_formats = [
-                f for f in formats
-                if f.get('url') and (
-                    (f.get('vcodec') and f.get('vcodec') != 'none' and f.get('acodec') and f.get('acodec') != 'none')
-                    or (str(f.get('format_id', '')) in ['0', '1', '2', '3'] and f.get('acodec') not in ['none', None])
-                )
-            ]
-
-            # Progressive video streams (can be video-only or muxed)
+            # 2. Progressive streams (contains both video and synchronized AAC audio)
             progressive_formats = [
                 f for f in formats
                 if f.get('url') and (
@@ -539,11 +530,13 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 if f.get('url') and (f.get('vcodec') != 'none' or 'v' in str(f.get('format_id', '')))
             ]
 
-            # Determine best audio URL
+            # Determine best audio URL:
+            # 1. Dedicated master audio stream (contains voice + BGM!) is highest priority!
+            # 2. Progressive format URL (contains authentic synchronized AAC audio track!)
             if audio_formats:
                 best_audio_url = audio_formats[-1]['url']
-            elif progressive_audio_formats:
-                best_audio_url = progressive_audio_formats[-1]['url']
+            elif progressive_formats:
+                best_audio_url = progressive_formats[0]['url']
             else:
                 best_audio_url = None
 
@@ -555,22 +548,22 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 video_hd = best_dash['url']
                 hd_height = best_dash.get('height') or 1080
                 hd_width = best_dash.get('width') or 1920
-                separate_audio_url = best_audio_url if audio_formats else None
+                separate_audio_url = best_audio_url
             elif progressive_formats:
                 video_hd = progressive_formats[-1]['url']
                 hd_height = progressive_formats[-1].get('height') or 720
                 hd_width = progressive_formats[-1].get('width') or 1280
-                separate_audio_url = best_audio_url if audio_formats else None
+                separate_audio_url = None
             elif any_video_formats:
                 video_hd = any_video_formats[-1]['url']
                 hd_height = any_video_formats[-1].get('height') or 720
                 hd_width = any_video_formats[-1].get('width') or 1280
-                separate_audio_url = best_audio_url if audio_formats else None
+                separate_audio_url = best_audio_url
             else:
                 video_hd = info.get('url')
                 hd_height = info.get('height') or 1080
                 hd_width = info.get('width') or 1920
-                separate_audio_url = best_audio_url if audio_formats else None
+                separate_audio_url = best_audio_url
 
             # Determine SD video stream
             if progressive_formats:
@@ -621,8 +614,8 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 "source": "instagram_ytdlp"
             }
 
-            # If pass 1 (unauthenticated) produced no audio streams, preserve it and retry with cookies if available
-            if not best_audio_url and cookie_try is None and len(cookie_attempts) > 1:
+            # If pass 1 (unauthenticated) did not get dedicated DASH audio, preserve it and retry with cookies if available
+            if not audio_formats and cookie_try is None and len(cookie_attempts) > 1:
                 first_pass_res = res
                 continue
 
