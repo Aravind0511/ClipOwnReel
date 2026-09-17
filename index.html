@@ -15,7 +15,7 @@
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- Main Stylesheet -->
-    <link rel="stylesheet" href="static/css/styles.css?v=20260916-mobile-v1">
+    <link rel="stylesheet" href="static/css/styles.css?v=20260917-progress-v1">
 </head>
 <body>
     <!-- Ambient Background Lighting -->
@@ -202,6 +202,64 @@
                                     <div class="spec-item">
                                         <span class="spec-label">Size</span>
                                         <span class="spec-value" id="specSize">~ 18.4 MB</span>
+                                    </div>
+                                </div>
+
+                                <!-- Professional Download Progress & Status Component -->
+                                <div id="downloadProgressContainer" class="download-progress-container hidden" aria-live="polite">
+                                    <div class="progress-card glass-panel">
+                                        <div class="progress-header">
+                                            <div class="progress-title-group">
+                                                <div class="progress-icon-badge" id="progressIconBadge">
+                                                    <i data-lucide="loader-2" class="spin" id="progressHeaderIcon"></i>
+                                                </div>
+                                                <div class="progress-meta">
+                                                    <span class="progress-label" id="progressLabel">Downloading Video</span>
+                                                    <span class="progress-filename" id="progressFilename">clipown_video.mp4</span>
+                                                </div>
+                                            </div>
+                                            <div class="progress-meta-right">
+                                                <span class="progress-percent" id="progressPercent">0%</span>
+                                                <button type="button" class="btn-progress-cancel" id="btnProgressCancel" title="Cancel Download">
+                                                    <i data-lucide="x"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <!-- Colorful Animated Progress Bar Track -->
+                                        <div class="progress-bar-track">
+                                            <div class="progress-bar-fill" id="progressBarFill" style="width: 0%;">
+                                                <span class="progress-shimmer"></span>
+                                            </div>
+                                        </div>
+
+                                        <div class="progress-footer">
+                                            <div class="progress-status-info">
+                                                <span class="progress-status-dot" id="progressStatusDot"></span>
+                                                <span class="progress-status-message" id="progressStatusMessage">Preparing video...</span>
+                                            </div>
+                                            <div class="progress-stats-info" id="progressStatsInfo">
+                                                <span id="progressBytes">0.0 MB / --</span>
+                                                <span class="stats-divider">•</span>
+                                                <span id="progressSpeed">-- MB/s</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Error Recovery View -->
+                                        <div class="progress-error-view hidden" id="progressErrorView">
+                                            <div class="error-msg-row">
+                                                <i data-lucide="alert-circle" class="error-inline-icon"></i>
+                                                <span class="error-msg-text" id="progressErrorMessage">An error occurred while downloading.</span>
+                                            </div>
+                                            <div class="error-actions-row">
+                                                <button type="button" class="btn-progress-retry" id="btnProgressRetry">
+                                                    <i data-lucide="rotate-ccw"></i> Try Again
+                                                </button>
+                                                <button type="button" class="btn-progress-dismiss" id="btnProgressDismiss">
+                                                    Dismiss
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 

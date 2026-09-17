@@ -39,6 +39,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnDownloadSD = document.getElementById('btnDownloadSD');
     const btnDownloadAudio = document.getElementById('btnDownloadAudio');
 
+    // Download Progress & Status Elements
+    const downloadProgressContainer = document.getElementById('downloadProgressContainer');
+    const progressCard = downloadProgressContainer ? downloadProgressContainer.querySelector('.progress-card') : null;
+    const progressIconBadge = document.getElementById('progressIconBadge');
+    const progressHeaderIcon = document.getElementById('progressHeaderIcon');
+    const progressLabel = document.getElementById('progressLabel');
+    const progressFilename = document.getElementById('progressFilename');
+    const progressPercent = document.getElementById('progressPercent');
+    const btnProgressCancel = document.getElementById('btnProgressCancel');
+    const progressBarFill = document.getElementById('progressBarFill');
+    const progressStatusDot = document.getElementById('progressStatusDot');
+    const progressStatusMessage = document.getElementById('progressStatusMessage');
+    const progressBytes = document.getElementById('progressBytes');
+    const progressSpeed = document.getElementById('progressSpeed');
+    const progressStatsInfo = document.getElementById('progressStatsInfo');
+    const progressErrorView = document.getElementById('progressErrorView');
+    const progressErrorMessage = document.getElementById('progressErrorMessage');
+    const btnProgressRetry = document.getElementById('btnProgressRetry');
+    const btnProgressDismiss = document.getElementById('btnProgressDismiss');
+
     // Settings Modal Elements
     const settingsBtn = document.getElementById('settingsBtn');
     const settingsModal = document.getElementById('settingsModal');
@@ -364,13 +384,351 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --------------------------------------------------------------------------
-    // Download Action Handlers (Stream via /api/download)
+    // Download Action Handlers & Real-Time Progress System
     // --------------------------------------------------------------------------
     function getEndpointUrl(path) {
         const apiBase = window.location.hostname.includes('github.io') 
             ? (localStorage.getItem('clipown_backend_url') || '') 
             : '';
         return apiBase ? `${apiBase.replace(/\/$/, '')}${path}` : path;
+    }
+
+    function triggerBrowserDownload(url) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    }
+
+    let activeDownloadAbortController = null;
+    let activeDownloadRetryFn = null;
+    let preparationTimer = null;
+    let autoDismissTimer = null;
+    let isDownloadInProgress = false;
+
+    function resetDownloadProgressUI() {
+        if (preparationTimer) {
+            clearInterval(preparationTimer);
+            preparationTimer = null;
+        }
+        if (autoDismissTimer) {
+            clearTimeout(autoDismissTimer);
+            autoDismissTimer = null;
+        }
+        if (progressCard) {
+            progressCard.classList.remove('state-complete', 'state-error');
+        }
+        if (progressBarFill) {
+            progressBarFill.style.width = '0%';
+        }
+        if (progressPercent) {
+            progressPercent.textContent = '0%';
+        }
+        if (progressStatsInfo) {
+            progressStatsInfo.classList.remove('hidden');
+        }
+        if (progressErrorView) {
+            progressErrorView.classList.add('hidden');
+        }
+    }
+
+    function hideDownloadProgress(abortCurrent = false) {
+        if (abortCurrent && activeDownloadAbortController) {
+            activeDownloadAbortController.abort();
+            activeDownloadAbortController = null;
+        }
+        resetDownloadProgressUI();
+        if (downloadProgressContainer) {
+            downloadProgressContainer.classList.add('hidden');
+        }
+        isDownloadInProgress = false;
+        enableAllDownloadButtons();
+    }
+
+    function setAllDownloadButtonsDisabled(disabled) {
+        const buttons = [
+            btnDownloadHD,
+            btnDownloadSD,
+            btnDownloadAudio,
+            btnDownloadTrimmedVideo,
+            btnDownloadTrimmedAudio
+        ];
+        buttons.forEach(btn => {
+            if (btn) btn.disabled = disabled;
+        });
+    }
+
+    function enableAllDownloadButtons() {
+        setAllDownloadButtonsDisabled(false);
+        if (trimVideoLoader) trimVideoLoader.classList.add('hidden');
+        if (trimAudioLoader) trimAudioLoader.classList.add('hidden');
+    }
+
+    if (btnProgressCancel) {
+        btnProgressCancel.addEventListener('click', () => {
+            hideDownloadProgress(true);
+            showToast('Download cancelled', 'info');
+        });
+    }
+
+    if (btnProgressDismiss) {
+        btnProgressDismiss.addEventListener('click', () => {
+            hideDownloadProgress(false);
+        });
+    }
+
+    if (btnProgressRetry) {
+        btnProgressRetry.addEventListener('click', () => {
+            if (activeDownloadRetryFn) {
+                activeDownloadRetryFn();
+            }
+        });
+    }
+
+    async function startProgressDownload({
+        url,
+        filename,
+        label = 'Downloading Video',
+        icon = 'download',
+        mediaType = 'video',
+        sourceButton = null,
+        sourceLoader = null
+    }) {
+        if (isDownloadInProgress && activeDownloadAbortController) {
+            activeDownloadAbortController.abort();
+            activeDownloadAbortController = null;
+        }
+
+        resetDownloadProgressUI();
+        isDownloadInProgress = true;
+        setAllDownloadButtonsDisabled(true);
+        if (sourceLoader) sourceLoader.classList.remove('hidden');
+
+        activeDownloadRetryFn = () => startProgressDownload({ url, filename, label, icon, mediaType, sourceButton, sourceLoader });
+
+        if (downloadProgressContainer) {
+            downloadProgressContainer.classList.remove('hidden');
+            downloadProgressContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        if (progressLabel) progressLabel.textContent = label;
+        if (progressFilename) progressFilename.textContent = filename;
+        if (progressIconBadge) {
+            progressIconBadge.innerHTML = `<i data-lucide="${icon}"></i>`;
+            if (window.lucide) window.lucide.createIcons({ root: progressIconBadge });
+        }
+
+        if (progressStatusMessage) {
+            progressStatusMessage.textContent = 'Preparing video...';
+        }
+        if (progressBytes) progressBytes.textContent = '0.0 MB / --';
+        if (progressSpeed) progressSpeed.textContent = '-- MB/s';
+
+        // Animated Preparation Phase (0% - 25%)
+        let prepPercent = 0;
+        const startTime = Date.now();
+        preparationTimer = setInterval(() => {
+            const elapsed = Date.now() - startTime;
+            if (elapsed < 1200) {
+                prepPercent = Math.min(10, prepPercent + 2);
+                if (progressStatusMessage) progressStatusMessage.textContent = 'Connecting to media server...';
+            } else if (elapsed < 2600) {
+                prepPercent = Math.min(18, prepPercent + 1.5);
+                if (progressStatusMessage) progressStatusMessage.textContent = 'Analyzing stream tracks...';
+            } else {
+                prepPercent = Math.min(25, prepPercent + 1);
+                if (progressStatusMessage) {
+                    if (label.includes('Trim')) {
+                        progressStatusMessage.textContent = 'Trimming media segment with synchronized audio...';
+                    } else if (mediaType === 'audio') {
+                        progressStatusMessage.textContent = 'Extracting authentic MP3 audio...';
+                    } else {
+                        progressStatusMessage.textContent = 'Muxing DASH video & audio streams...';
+                    }
+                }
+            }
+            if (progressBarFill) progressBarFill.style.width = `${Math.round(prepPercent)}%`;
+            if (progressPercent) progressPercent.textContent = `${Math.round(prepPercent)}%`;
+        }, 220);
+
+        try {
+            activeDownloadAbortController = new AbortController();
+            const clientCookie = localStorage.getItem('clipown_ig_cookie') || '';
+            const headers = clientCookie ? { 'X-IG-Cookie': clientCookie } : {};
+
+            const response = await fetch(url, {
+                signal: activeDownloadAbortController.signal,
+                headers
+            });
+
+            if (preparationTimer) {
+                clearInterval(preparationTimer);
+                preparationTimer = null;
+            }
+
+            if (!response.ok) {
+                let errorDetail = '';
+                try {
+                    const errData = await response.json();
+                    errorDetail = errData.detail || errData.message || '';
+                } catch (_) {
+                    errorDetail = response.statusText || 'Server responded with an error.';
+                }
+                throw new Error(errorDetail || `HTTP Error ${response.status}`);
+            }
+
+            // Extract resolved output filename from header if present
+            const disposition = response.headers.get('Content-Disposition') || '';
+            let resolvedFilename = filename;
+            const filenameMatch = disposition.match(/filename=["']?([^"';]+)["']?/i);
+            if (filenameMatch && filenameMatch[1]) {
+                resolvedFilename = filenameMatch[1].trim();
+                if (progressFilename) progressFilename.textContent = resolvedFilename;
+            }
+
+            const contentLengthHeader = response.headers.get('Content-Length');
+            const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : null;
+
+            if (progressStatusMessage) {
+                progressStatusMessage.textContent = (mediaType === 'audio') ? 'Downloading MP3 audio...' : 'Downloading video...';
+            }
+
+            // Stream reading with ReadableStream
+            let receivedBytes = 0;
+            const chunks = [];
+            let downloadStartTime = Date.now();
+            let lastSpeedTime = downloadStartTime;
+            let lastSpeedBytes = 0;
+            let currentSpeed = 0;
+
+            if (response.body && response.body.getReader) {
+                const reader = response.body.getReader();
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (value) {
+                        chunks.push(value);
+                        receivedBytes += value.length;
+
+                        // Speed calculation
+                        const now = Date.now();
+                        const timeDiff = (now - lastSpeedTime) / 1000;
+                        if (timeDiff >= 0.25) {
+                            const bytesDiff = receivedBytes - lastSpeedBytes;
+                            currentSpeed = (bytesDiff / timeDiff) / (1024 * 1024);
+                            lastSpeedTime = now;
+                            lastSpeedBytes = receivedBytes;
+                        }
+
+                        // Progress percentage calculation
+                        let progressVal = 25;
+                        if (totalBytes && totalBytes > 0) {
+                            const ratio = Math.min(1, receivedBytes / totalBytes);
+                            progressVal = Math.min(98, Math.round(25 + ratio * 73));
+                            const recMB = (receivedBytes / (1024 * 1024)).toFixed(1);
+                            const totMB = (totalBytes / (1024 * 1024)).toFixed(1);
+                            if (progressBytes) progressBytes.textContent = `${recMB} MB / ${totMB} MB`;
+                        } else {
+                            const recMB = (receivedBytes / (1024 * 1024)).toFixed(1);
+                            progressVal = Math.min(95, Math.round(25 + (receivedBytes / (15 * 1024 * 1024)) * 70));
+                            if (progressBytes) progressBytes.textContent = `${recMB} MB downloaded`;
+                        }
+
+                        if (progressBarFill) progressBarFill.style.width = `${progressVal}%`;
+                        if (progressPercent) progressPercent.textContent = `${progressVal}%`;
+                        if (progressSpeed) {
+                            progressSpeed.textContent = currentSpeed > 0.05 
+                                ? `${currentSpeed.toFixed(1)} MB/s` 
+                                : `${Math.round(currentSpeed * 1024)} KB/s`;
+                        }
+                    }
+                }
+            } else {
+                // Fallback if ReadableStream is absent
+                const blobData = await response.blob();
+                chunks.push(blobData);
+                receivedBytes = blobData.size;
+            }
+
+            // Assemble Blob and trigger browser save
+            const contentType = response.headers.get('Content-Type') || (mediaType === 'audio' ? 'audio/mpeg' : 'video/mp4');
+            const finalBlob = new Blob(chunks, { type: contentType });
+            const blobUrl = URL.createObjectURL(finalBlob);
+
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.href = blobUrl;
+            downloadAnchor.download = resolvedFilename;
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            document.body.removeChild(downloadAnchor);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 20000);
+
+            // Phase 3: Completion State
+            if (progressBarFill) progressBarFill.style.width = '100%';
+            if (progressPercent) progressPercent.textContent = '100%';
+            if (progressStatusMessage) progressStatusMessage.textContent = 'Download Complete! Saved to your device 🎉';
+            if (progressSpeed) progressSpeed.textContent = 'Saved';
+            if (progressCard) progressCard.classList.add('state-complete');
+            if (progressIconBadge) {
+                progressIconBadge.innerHTML = `<i data-lucide="check-circle"></i>`;
+                if (window.lucide) window.lucide.createIcons({ root: progressIconBadge });
+            }
+
+            showToast(`${label} completed successfully!`, 'success');
+            enableAllDownloadButtons();
+            isDownloadInProgress = false;
+            activeDownloadAbortController = null;
+
+            // Auto-dismiss after 6 seconds
+            autoDismissTimer = setTimeout(() => {
+                if (!isDownloadInProgress && progressCard && progressCard.classList.contains('state-complete')) {
+                    hideDownloadProgress();
+                }
+            }, 6000);
+
+        } catch (err) {
+            if (preparationTimer) {
+                clearInterval(preparationTimer);
+                preparationTimer = null;
+            }
+
+            if (err.name === 'AbortError') {
+                hideDownloadProgress();
+                return;
+            }
+
+            console.error('Download progress error:', err);
+
+            // Check if network error warrants direct fallback
+            if (err instanceof TypeError && err.message.includes('fetch')) {
+                console.warn('Direct fetch failed, falling back to browser attachment download.');
+                triggerBrowserDownload(url);
+                showToast('Download started via browser download manager!', 'success');
+                hideDownloadProgress();
+                return;
+            }
+
+            // Display error state in progress card
+            if (progressCard) progressCard.classList.add('state-error');
+            if (progressPercent) progressPercent.textContent = 'Failed';
+            if (progressStatusMessage) progressStatusMessage.textContent = 'Download error';
+            if (progressErrorMessage) {
+                progressErrorMessage.textContent = err.message || 'Unable to download media stream. Please try again.';
+            }
+            if (progressErrorView) progressErrorView.classList.remove('hidden');
+            if (progressStatsInfo) progressStatsInfo.classList.add('hidden');
+            if (progressIconBadge) {
+                progressIconBadge.innerHTML = `<i data-lucide="alert-circle"></i>`;
+                if (window.lucide) window.lucide.createIcons({ root: progressIconBadge });
+            }
+
+            showToast(err.message || 'Failed to download file', 'error', 5000);
+            enableAllDownloadButtons();
+            isDownloadInProgress = false;
+            activeDownloadAbortController = null;
+        }
     }
 
     btnDownloadHD.addEventListener('click', () => {
@@ -387,7 +745,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentMedia.duration_seconds != null) {
             downloadPath += `&duration=${encodeURIComponent(currentMedia.duration_seconds)}`;
         }
-        triggerBrowserDownload(getEndpointUrl(downloadPath));
+        startProgressDownload({
+            url: getEndpointUrl(downloadPath),
+            filename: `clipown_1080p_${currentMedia.shortcode || 'video'}.mp4`,
+            label: 'Downloading Video HD (1080p)',
+            icon: 'download',
+            mediaType: 'video',
+            sourceButton: btnDownloadHD
+        });
     });
 
     btnDownloadSD.addEventListener('click', () => {
@@ -404,7 +769,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentMedia.duration_seconds != null) {
             downloadPath += `&duration=${encodeURIComponent(currentMedia.duration_seconds)}`;
         }
-        triggerBrowserDownload(getEndpointUrl(downloadPath));
+        startProgressDownload({
+            url: getEndpointUrl(downloadPath),
+            filename: `clipown_720p_${currentMedia.shortcode || 'video'}.mp4`,
+            label: 'Downloading Video (720p)',
+            icon: 'download',
+            mediaType: 'video',
+            sourceButton: btnDownloadSD
+        });
     });
 
     btnDownloadAudio.addEventListener('click', () => {
@@ -423,17 +795,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentMedia.duration_seconds != null) {
             downloadPath += `&duration=${encodeURIComponent(currentMedia.duration_seconds)}`;
         }
-        triggerBrowserDownload(getEndpointUrl(downloadPath));
+        startProgressDownload({
+            url: getEndpointUrl(downloadPath),
+            filename: `clipown_audio_${currentMedia.shortcode || 'audio'}.mp3`,
+            label: 'Downloading Audio Only (MP3)',
+            icon: 'music',
+            mediaType: 'audio',
+            sourceButton: btnDownloadAudio
+        });
     });
-
-    function triggerBrowserDownload(url) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = '';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-    }
 
     copyDirectLinkBtn.addEventListener('click', async () => {
         if (!currentMedia || !currentMedia.direct_link) return;
@@ -446,6 +816,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function resetResult() {
+        hideDownloadProgress(true);
         resultState.classList.add('hidden');
         videoUrlInput.value = '';
         toggleClearButton();
@@ -768,7 +1139,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (btn) btn.disabled = true;
         if (loader) loader.classList.remove('hidden');
-        showToast(`Preparing ${label}... Cutting with synchronized sound!`, 'info', 4000);
+        showToast(`Preparing ${label}... Cutting with synchronized sound!`, 'info', 3000);
 
         let trimDownloadPath = `/api/trim-download?url=${encodeURIComponent(sourceUrl)}&start=${start}&end=${end}&media_type=${mediaType}&filename=${encodeURIComponent(filename)}&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
         const audioSource = currentMedia.download_url_audio || currentMedia.separate_audio_url;
@@ -779,19 +1150,15 @@ document.addEventListener('DOMContentLoaded', () => {
             trimDownloadPath += `&audio_start_offset=${encodeURIComponent(currentMedia.audio_start_offset)}`;
         }
 
-        try {
-            triggerBrowserDownload(getEndpointUrl(trimDownloadPath));
-            setTimeout(() => {
-                showToast(`${label} download started!`, 'success');
-                if (btn) btn.disabled = false;
-                if (loader) loader.classList.add('hidden');
-            }, 2000);
-        } catch (err) {
-            console.error(err);
-            showToast(`Failed to download ${label}`, 'error');
-            if (btn) btn.disabled = false;
-            if (loader) loader.classList.add('hidden');
-        }
+        startProgressDownload({
+            url: getEndpointUrl(trimDownloadPath),
+            filename,
+            label,
+            icon: isVideo ? 'film' : 'music',
+            mediaType,
+            sourceButton: btn,
+            sourceLoader: loader
+        });
     }
 
     if (btnDownloadTrimmedVideo) {

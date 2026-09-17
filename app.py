@@ -42,6 +42,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Length", "Content-Disposition"],
 )
 
 # Mount static files directory
@@ -180,7 +181,8 @@ async def download_media(
                 filename=safe_filename,
                 headers={
                     "Content-Disposition": f'attachment; filename="{safe_filename}"',
-                    "Access-Control-Allow-Origin": "*"
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
                 }
             )
         except NoAudioStreamError:
@@ -212,7 +214,8 @@ async def download_media(
                 filename=safe_filename,
                 headers={
                     "Content-Disposition": f'attachment; filename="{safe_filename}"',
-                    "Access-Control-Allow-Origin": "*"
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
                 }
             )
         except Exception:
@@ -242,7 +245,8 @@ async def download_media(
 
         resp_headers = {
             "Content-Disposition": f'attachment; filename="{safe_filename}"',
-            "Access-Control-Allow-Origin": "*"
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
         }
         if "Content-Length" in req.headers:
             resp_headers["Content-Length"] = req.headers["Content-Length"]
@@ -420,7 +424,8 @@ async def trim_download_media(
             filename=safe_filename,
             headers={
                 "Content-Disposition": f'attachment; filename="{safe_filename}"',
-                "Access-Control-Allow-Origin": "*"
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
             }
         )
     except Exception as e:
