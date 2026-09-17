@@ -13,6 +13,11 @@ try:
     from curl_cffi import requests as curl_requests
 except ImportError:
     curl_requests = None
+try:
+    from yt_dlp.networking.impersonate import ImpersonateTarget
+    CHROME_IMPERSONATE_TARGET = ImpersonateTarget.from_str('chrome')
+except Exception:
+    CHROME_IMPERSONATE_TARGET = None
 import json
 import yt_dlp
 from ffmpeg_utils import ensure_ffmpeg
@@ -72,13 +77,43 @@ def get_media_meta(identifier: str) -> dict:
     return {}
 
 def is_valid_instagram_cookie(cookie_str: str) -> bool:
-    """Validates that a cookie string contains a genuine Instagram sessionid."""
+    """Validates that a cookie string contains a genuine, non-empty Instagram sessionid."""
     if not cookie_str or not isinstance(cookie_str, str):
         return False
     c = cookie_str.strip()
     if len(c) < 10:
         return False
-    return "sessionid" in c or ("=" not in c and len(c) > 15)
+
+    # 1. Check Netscape HTTP Cookie File format
+    if "# Netscape" in c:
+        for line in c.splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = line.split()
+            if len(parts) >= 7 and parts[5] == 'sessionid':
+                val = parts[6].strip()
+                if val and val.lower() not in ['false', 'none', 'null', 'undefined', ''] and len(val) >= 8:
+                    return True
+        return False
+
+    # 2. Check key=value pairs (e.g. sessionid=...; ds_user_id=...)
+    if "sessionid" in c:
+        for part in c.split(';'):
+            part = part.strip()
+            if '=' in part:
+                k, v = part.split('=', 1)
+                if k.strip() == 'sessionid':
+                    val = v.strip()
+                    if val and val.lower() not in ['false', 'none', 'null', 'undefined', ''] and len(val) >= 8:
+                        return True
+
+    # 3. Check raw sessionid token (e.g. 12345678%3A... or long alphanumeric string)
+    if '=' not in c and '\t' not in c and len(c) >= 15 and c.lower() not in ['false', 'none', 'null', 'undefined']:
+        if '%3A' in c or ':' in c or c.isalnum():
+            return True
+
+    return False
 
 def convert_to_netscape_content(cookie_str: str) -> str:
     """
@@ -490,10 +525,14 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             'skip_download': True,
             'no_warnings': True,
             'ffmpeg_location': ffmpeg_bin,
-            'http_headers': BROWSER_HEADERS,
         }
+        if CHROME_IMPERSONATE_TARGET:
+            ydl_opts['impersonate'] = CHROME_IMPERSONATE_TARGET
+        else:
+            ydl_opts['http_headers'] = BROWSER_HEADERS
+
         cookie_temp_file = None
-        if cookie_try:
+        if cookie_try and is_valid_instagram_cookie(cookie_try):
             cookie_temp_file = create_netscape_cookiefile(cookie_try.strip())
             ydl_opts['cookiefile'] = cookie_temp_file
 
@@ -527,11 +566,15 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                         except Exception:
                             pass
                     if not html_text:
-                        r_page = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
-                        if r_page.status_code == 200:
-                            html_text = r_page.text
+                        try:
+                            r_page = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
+                            if r_page.status_code == 200:
+                                html_text = r_page.text
+                        except Exception:
+                            pass
 
                     if html_text:
+                        # 1. Parse video_dash_manifest for dedicated master audio track
                         dash_pattern = re.compile(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"')
                         for manifest_raw in dash_pattern.findall(html_text):
                             try:
@@ -560,6 +603,22 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                                                     break
                             except Exception:
                                 pass
+
+                        # 2. If DASH audio still absent, parse music_info / original_sound_info CDN URL
+                        if not audio_formats:
+                            music_match = re.search(r'"(?:progressive_download_url|fast_start_progressive_download_url)":\s*"([^"]+)"', html_text)
+                            if music_match:
+                                m_url = music_match.group(1).replace('\\u0026', '&').replace('\\/', '/')
+                                if m_url.startswith('http'):
+                                    audio_formats.append({
+                                        'format_id': 'audio-music',
+                                        'url': m_url,
+                                        'vcodec': 'none',
+                                        'acodec': 'mp4a.40.5',
+                                        'tbr': 128,
+                                        'ext': 'm4a',
+                                        'format_note': 'Direct Audio Track'
+                                    })
                 except Exception:
                     pass
 
@@ -576,10 +635,10 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 )
             ]
 
-            # Progressive streams that are NOT explicitly marked video-only
+            # Progressive streams that GENUINELY contain an audio track
             progressive_audio_formats = [
                 f for f in progressive_formats
-                if f.get('acodec') != 'none'
+                if f.get('acodec') and f.get('acodec') != 'none'
             ]
 
             # 3. DASH video-only streams (e.g. 1080p, requires audio track mux)
@@ -602,16 +661,12 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
 
             # Determine best audio URL:
             # 1. Dedicated master audio stream (contains voice + BGM!) is highest priority!
-            # 2. Progressive format URL where acodec != 'none'
-            # 3. Any progressive format URL fallback
+            # 2. Progressive format URL ONLY if acodec is genuinely present and not 'none'
             if audio_formats:
                 best_audio_url = audio_formats[-1]['url']
                 has_dedicated_audio = True
             elif progressive_audio_formats:
                 best_audio_url = progressive_audio_formats[-1]['url']
-                has_dedicated_audio = False
-            elif progressive_formats:
-                best_audio_url = progressive_formats[0]['url']
                 has_dedicated_audio = False
             else:
                 best_audio_url = None

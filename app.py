@@ -34,7 +34,7 @@ ensure_ffmpeg()
 app = FastAPI(
     title="ClipOwn API",
     description="Modern Instagram Video & Reel Downloader API",
-    version="1.1.4"
+    version="1.1.5"
 )
 
 # Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
@@ -174,6 +174,8 @@ async def download_media(
 
     if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('separate_audio_url'):
         audio_url = meta['separate_audio_url']
+    if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('download_url_audio'):
+        audio_url = meta['download_url_audio']
 
     # 1. Audio Download Request (extract authentic MP3)
     if media_type.lower() == "audio" or filename.lower().endswith(".mp3"):
@@ -316,6 +318,8 @@ async def stream_media_for_preview(
 
     if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('separate_audio_url'):
         audio_url = meta['separate_audio_url']
+    if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('download_url_audio'):
+        audio_url = meta['download_url_audio']
 
     # Check if audio stream should be muxed for synchronized preview sound
     valid_audio = audio_url.strip() if (isinstance(audio_url, str) and audio_url.strip()) else None
@@ -565,7 +569,7 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
 
 @app.get("/api/system-diag")
 async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb-l/")):
-    """Diagnostic endpoint to inspect FFmpeg, direct API data, and yt-dlp formats for any Reel."""
+    """Diagnostic endpoint to inspect FFmpeg, direct API data, curl-cffi, and yt-dlp formats for any Reel."""
     import subprocess, yt_dlp, imageio_ffmpeg, xml.etree.ElementTree as ET
     exe = ensure_ffmpeg()
     raw_exe = imageio_ffmpeg.get_ffmpeg_exe()
@@ -576,12 +580,47 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
     except Exception as e:
         ffmpeg_ver = f"Exception: {str(e)}"
 
+    # Auto-clean poisoned/invalid cookie files if found
+    cookie_purged = False
+    if os.path.exists(COOKIE_FILE_PATH):
+        try:
+            with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
+                content = f.read()
+            if not is_valid_instagram_cookie(content):
+                os.remove(COOKIE_FILE_PATH)
+                cookie_purged = True
+        except Exception:
+            pass
+
+    # Inspect curl_cffi capabilities
+    curl_diag = {}
+    try:
+        from curl_cffi import requests as c_req
+        curl_diag['available'] = True
+        try:
+            r_c = c_req.get(url, impersonate="chrome", timeout=12)
+            curl_diag['status_code'] = r_c.status_code
+            curl_diag['length'] = len(r_c.text)
+            curl_diag['has_manifest'] = 'video_dash_manifest' in r_c.text
+            matches = re.findall(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"', r_c.text)
+            curl_diag['manifests_found'] = len(matches)
+        except Exception as c_err:
+            curl_diag['request_error'] = str(c_err)
+    except ImportError:
+        curl_diag['available'] = False
+
     formats_summary = []
     raw_manifest = ''
     has_audio_in_manifest = False
     manifest_len = 0
     try:
-        ydl_opts = {'quiet': True, 'skip_download': True, 'no_warnings': True, 'http_headers': BROWSER_HEADERS}
+        ydl_opts = {'quiet': True, 'skip_download': True, 'no_warnings': True}
+        try:
+            from yt_dlp.networking.impersonate import ImpersonateTarget
+            ydl_opts['impersonate'] = ImpersonateTarget.from_str('chrome')
+        except Exception:
+            ydl_opts['http_headers'] = BROWSER_HEADERS
+
         if os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
             ydl_opts['cookiefile'] = COOKIE_FILE_PATH
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -600,21 +639,6 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
     except Exception as e:
         formats_summary = f"Error: {str(e)}"
 
-    formats_no_cookie = []
-    try:
-        with yt_dlp.YoutubeDL({'quiet': True, 'skip_download': True, 'no_warnings': True, 'http_headers': BROWSER_HEADERS}) as ydl_nc:
-            info_nc = ydl_nc.extract_info(url, download=False)
-            formats_no_cookie = [{
-                'id': f.get('format_id'),
-                'ext': f.get('ext'),
-                'vcodec': f.get('vcodec'),
-                'acodec': f.get('acodec'),
-                'format_note': f.get('format_note'),
-                'url_snippet': f.get('url', '').split('?')[0][-35:] if f.get('url') else None
-            } for f in info_nc.get('formats', [])]
-    except Exception as e:
-        formats_no_cookie = f"Error: {str(e)}"
-
     cookie_status = "Not configured"
     if os.path.exists(COOKIE_FILE_PATH):
         try:
@@ -622,7 +646,8 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
                 raw_c = f.read()
                 has_sess = "sessionid" in raw_c
                 has_uid = "ds_user_id" in raw_c
-                cookie_status = f"Active Netscape file ({len(raw_c)} bytes, sessionid={has_sess}, ds_user_id={has_uid})"
+                valid = is_valid_instagram_cookie(raw_c)
+                cookie_status = f"Active Netscape file ({len(raw_c)} bytes, sessionid={has_sess}, ds_user_id={has_uid}, valid={valid})"
         except Exception as e:
             cookie_status = f"Error reading: {e}"
 
@@ -635,52 +660,13 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
     except Exception as e:
         extract_diag = f"Extract exception: {str(e)}"
 
-    direct_api_diag = {}
-    try:
-        _, sc = clean_instagram_url(url)
-        mid = shortcode_to_media_id(sc)
-        direct_api_diag['shortcode'] = sc
-        direct_api_diag['media_id'] = mid
-        cookies_map = {}
-        if ACTIVE_COOKIE:
-            for part in ACTIVE_COOKIE.split(";"):
-                if "=" in part:
-                    k, v = part.strip().split("=", 1)
-                    cookies_map[k.strip()] = v.strip()
-        h = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            'X-IG-App-ID': '936619743392459',
-            'X-ASBD-ID': '198387',
-            'Accept': '*/*',
-        }
-        for base in ['https://www.instagram.com/api/v1', 'https://i.instagram.com/api/v1']:
-            r_api = requests.get(f'{base}/media/{mid}/info/', headers=h, cookies=cookies_map, timeout=10)
-            direct_api_diag['http_status'] = r_api.status_code
-            if r_api.status_code == 200:
-                rj = r_api.json()
-                items_list = rj.get('items', [])
-                if items_list:
-                    it = items_list[0]
-                    direct_api_diag['item_keys'] = [k for k in it.keys() if any(x in k.lower() for x in ['video', 'dash', 'clip', 'music', 'audio'])]
-                    direct_api_diag['has_video_dash_manifest'] = 'video_dash_manifest' in it
-                    if 'video_dash_manifest' in it:
-                        direct_api_diag['manifest_len'] = len(str(it['video_dash_manifest']))
-                        direct_api_diag['manifest_snippet'] = str(it['video_dash_manifest'])[:600]
-                    cm = it.get('clips_metadata') or {}
-                    direct_api_diag['clips_metadata_keys'] = list(cm.keys())
-                    orig = cm.get('original_sound_info') or {}
-                    direct_api_diag['orig_sound_url'] = orig.get('progressive_download_url')
-                    direct_api_diag['orig_sound_keys'] = list(orig.keys())
-                break
-    except Exception as ex:
-        direct_api_diag['error'] = str(ex)
-
     return {
         "os": os.name,
         "active_cookie_len": len(ACTIVE_COOKIE),
         "cookie_file_exists": os.path.exists(COOKIE_FILE_PATH),
+        "cookie_purged": cookie_purged,
         "cookie_status": cookie_status,
-        "direct_api_diag": direct_api_diag,
+        "curl_cffi": curl_diag,
         "extract_diag": extract_diag,
         "ffmpeg_bin": exe,
         "ffmpeg_exists": os.path.exists(exe),
@@ -690,8 +676,7 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
         "manifest_len": manifest_len,
         "has_audio_in_manifest": has_audio_in_manifest,
         "formats_count": len(formats_summary) if isinstance(formats_summary, list) else 0,
-        "formats": formats_summary,
-        "formats_no_cookie": formats_no_cookie
+        "formats": formats_summary
     }
 
 if __name__ == "__main__":
