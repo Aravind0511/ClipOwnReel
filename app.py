@@ -32,7 +32,7 @@ ensure_ffmpeg()
 app = FastAPI(
     title="ClipOwn API",
     description="Modern Instagram Video & Reel Downloader API",
-    version="1.0.0"
+    version="1.1.0"
 )
 
 # Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
