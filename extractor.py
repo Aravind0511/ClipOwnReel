@@ -60,6 +60,10 @@ def register_media_meta(shortcode: str, data: dict):
             p = u.split('?')[0]
             if p:
                 MEDIA_REGISTRY[p] = meta
+    if data.get('media_type') == 'carousel':
+        for item in data.get('items', []):
+            if isinstance(item, dict):
+                register_media_meta(item.get('shortcode') or sc, item)
 
 def get_media_meta(identifier: str) -> dict:
     """Auto-resolves audio_start_offset, duration, and audio stream for a shortcode or media URL."""
@@ -328,6 +332,154 @@ def parse_dash_manifest_streams(manifest_xml: str) -> tuple:
 
     return audio_formats, video_formats
 
+_SJS_RE = re.compile(r'<script\b[^>]+\bdata-sjs>(\{.+?\})</script>')
+
+def format_duration(seconds) -> str:
+    """Format seconds into M:SS string."""
+    if not seconds:
+        return "0:30"
+    try:
+        sec = float(seconds)
+        m = int(sec // 60)
+        s = int(sec % 60)
+        return f"{m}:{s:02d}"
+    except (ValueError, TypeError):
+        return "0:30"
+
+def format_filesize(size_bytes) -> str:
+    """Format bytes into readable string."""
+    if not size_bytes:
+        return "~ 15 MB"
+    try:
+        mb = float(size_bytes) / (1024 * 1024)
+        return f"~ {mb:.1f} MB"
+    except (ValueError, TypeError):
+        return "~ 15 MB"
+
+def create_media_item(
+    index: int,
+    media_type: str,
+    url: str,
+    thumbnail: str = None,
+    shortcode: str = '',
+    width: int = 0,
+    height: int = 0,
+    duration: str = None,
+    duration_seconds: float = 0.0,
+    has_audio: bool = False,
+    download_url_audio: str = None,
+    separate_audio_url: str = None,
+    audio_start_offset: float = 0.0,
+    download_url_sd: str = None,
+    filename: str = None,
+    available: bool = True
+) -> dict:
+    idx_str = f"{index:02d}"
+    ext = ".mp4" if media_type == "video" else ".jpg"
+    safe_filename = filename or f"ClipOwn_Carousel_{idx_str}{ext}"
+    return {
+        "index": index,
+        "media_type": media_type,
+        "url": url,
+        "source_url": url,
+        "download_url_hd": url,
+        "download_url_sd": download_url_sd or url,
+        "thumbnail": thumbnail or url,
+        "filename": safe_filename,
+        "shortcode": shortcode,
+        "width": width or (1080 if media_type == "video" else 1080),
+        "height": height or (1920 if media_type == "video" else 1080),
+        "resolution": f"{width} x {height}" if (width and height) else ("1080 x 1920" if media_type == "video" else "1080 x 1080"),
+        "duration": duration or ("0:30" if media_type == "video" else "N/A"),
+        "duration_seconds": duration_seconds,
+        "has_audio": has_audio,
+        "download_url_audio": download_url_audio,
+        "separate_audio_url": separate_audio_url,
+        "audio_start_offset": audio_start_offset,
+        "available": available,
+    }
+
+def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") -> dict:
+    is_video = bool(item.get('video_versions')) or item.get('media_type') == 2
+    if is_video:
+        versions = item.get('video_versions', [])
+        video_hd = versions[0].get('url') if versions else None
+        video_sd = versions[-1].get('url') if versions else video_hd
+        width = versions[0].get('width', 1080) if versions else 1080
+        height = versions[0].get('height', 1920) if versions else 1920
+        cands = item.get('image_versions2', {}).get('candidates', [])
+        thumb = cands[0].get('url') if cands else None
+        raw_dur = float(item.get('video_duration', 30.0) or 30.0)
+        dur_str = format_duration(raw_dur)
+
+        dash_audio_url = None
+        manifest = item.get('video_dash_manifest', '')
+        if manifest:
+            try:
+                xml_c = decode_dash_manifest(manifest)
+                a_streams, _ = parse_dash_manifest_streams(xml_c)
+                if a_streams:
+                    a_streams.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
+                    dash_audio_url = a_streams[-1]['url']
+            except Exception:
+                pass
+
+        return create_media_item(
+            index=index,
+            media_type="video",
+            url=video_hd,
+            thumbnail=thumb,
+            shortcode=shortcode,
+            width=width,
+            height=height,
+            duration=dur_str,
+            duration_seconds=raw_dur,
+            has_audio=bool(dash_audio_url),
+            download_url_audio=dash_audio_url,
+            separate_audio_url=dash_audio_url,
+            download_url_sd=video_sd,
+            available=bool(video_hd)
+        )
+    else:
+        cands = item.get('image_versions2', {}).get('candidates', [])
+        if cands:
+            cands_sorted = sorted(cands, key=lambda x: (x.get('width', 0) * x.get('height', 0)), reverse=True)
+            best_img = cands_sorted[0].get('url')
+            w = cands_sorted[0].get('width', 1080)
+            h = cands_sorted[0].get('height', 1080)
+            thumb = cands_sorted[-1].get('url') if len(cands_sorted) > 1 else best_img
+        else:
+            best_img = item.get('thumbnail') or item.get('url')
+            thumb = best_img
+            w, h = 1080, 1080
+
+        return create_media_item(
+            index=index,
+            media_type="image",
+            url=best_img,
+            thumbnail=thumb,
+            shortcode=shortcode,
+            width=w,
+            height=h,
+            available=bool(best_img)
+        )
+
+def extract_from_polaris_html(html_text: str) -> dict:
+    """Extracts post/carousel product_info from Instagram web page scripts."""
+    if not html_text or not isinstance(html_text, str):
+        return None
+    try:
+        from yt_dlp.utils import traverse_obj
+        media = traverse_obj(html_text, (
+            {_SJS_RE.findall}, ..., {json.loads},
+            'require', ..., ..., ..., '__bbox', 'require',
+            lambda _, v: v[0] == 'RelayPrefetchedStreamCache', ...,
+            lambda _, v: v['__bbox']['result']['data']['xig_polaris_media'],
+            '__bbox', 'result', 'data', 'xig_polaris_media', {dict}, any))
+        return traverse_obj(media, ('if_not_gated_logged_out', {dict}))
+    except Exception:
+        return None
+
 def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
     """
     Directly queries Instagram's authenticated media info API.
@@ -439,6 +591,80 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                     continue
                 item = items[0]
 
+                user = item.get('user', {})
+                author = user.get('username') or user.get('full_name') or 'instagram_user'
+                author_avatar = (
+                    user.get('profile_pic_url')
+                    or user.get('profile_pic_url_hd')
+                    or (user.get('hd_profile_pic_url_info') or {}).get('url')
+                    or (user.get('hd_profile_pic_versions') or [{}])[0].get('url')
+                    or f"https://ui-avatars.com/api/?name={requests.utils.quote(author)}&background=e1306c&color=fff&size=128&bold=true"
+                )
+
+                caption = item.get('caption') or {}
+                raw_title = caption.get('text', '') if isinstance(caption, dict) else ''
+                clean_title = re.sub(r'[\r\n]+', ' ', raw_title).strip()[:100] if raw_title else ''
+
+                imgs = item.get('image_versions2', {}).get('candidates', [])
+                thumbnail = imgs[0].get('url') if imgs else 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800&auto=format&fit=crop&q=80'
+
+                # 1. Carousel check
+                cm = item.get('carousel_media')
+                if cm or item.get('media_type') == 8:
+                    sub_items = cm or []
+                    items_list = [parse_product_media_dict(sub, index=i+1, shortcode=shortcode) for i, sub in enumerate(sub_items)]
+                    res = {
+                        'success': True,
+                        'is_mock': False,
+                        'media_type': 'carousel',
+                        'shortcode': shortcode,
+                        'title': clean_title or f'Instagram Carousel [{shortcode}]',
+                        'author': author,
+                        'author_avatar': author_avatar,
+                        'thumbnail': items_list[0]['thumbnail'] if items_list else thumbnail,
+                        'total_items': len(items_list),
+                        'available_items': len([it for it in items_list if it.get('available')]),
+                        'items': items_list,
+                        'carousel_items': items_list,
+                        'direct_link': f'https://www.instagram.com/{media_type}/{shortcode}/',
+                        'source': 'instagram_direct_api'
+                    }
+                    register_media_meta(shortcode, res)
+                    return res
+
+                # 2. Single Image check
+                if item.get('media_type') == 1 or (not item.get('video_versions') and item.get('image_versions2')):
+                    cands = item.get('image_versions2', {}).get('candidates', [])
+                    cands_sorted = sorted(cands, key=lambda x: (x.get('width', 0) * x.get('height', 0)), reverse=True) if cands else []
+                    best_img = cands_sorted[0].get('url') if cands_sorted else thumbnail
+                    w = cands_sorted[0].get('width', 1080) if cands_sorted else 1080
+                    h = cands_sorted[0].get('height', 1080) if cands_sorted else 1080
+                    res = {
+                        'success': True,
+                        'is_mock': False,
+                        'media_type': 'image',
+                        'shortcode': shortcode,
+                        'title': clean_title or f'Instagram Post [{shortcode}]',
+                        'author': author,
+                        'author_avatar': author_avatar,
+                        'thumbnail': best_img,
+                        'image_url': best_img,
+                        'download_url_hd': best_img,
+                        'download_url_sd': best_img,
+                        'filename': 'ClipOwn_Post.jpg',
+                        'format': 'JPG (Original Quality)',
+                        'resolution': f'{w} x {h}',
+                        'size': '~ 2.5 MB',
+                        'has_audio': False,
+                        'duration': 'N/A',
+                        'duration_seconds': 0.0,
+                        'direct_link': f'https://www.instagram.com/{media_type}/{shortcode}/',
+                        'source': 'instagram_direct_api'
+                    }
+                    register_media_meta(shortcode, res)
+                    return res
+
+                # 3. Single Video / Reel
                 video_hd = None
                 hd_width = 1080
                 hd_height = 1920
@@ -548,6 +774,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                 res = {
                     'success': True,
                     'is_mock': False,
+                    'media_type': 'reel' if raw_type.startswith('reel') else 'video',
                     'shortcode': shortcode,
                     'title': clean_title or f'Instagram Reel [{shortcode}]',
                     'author': author,
@@ -591,28 +818,6 @@ def clean_instagram_url(url: str) -> str:
         return f"https://www.instagram.com/{media_type}/{shortcode}/", shortcode
     # Fallback to stripping query params
     return clean.split('?')[0].rstrip('/') + '/', ""
-
-def format_duration(seconds) -> str:
-    """Format seconds into M:SS string."""
-    if not seconds:
-        return "0:30"
-    try:
-        sec = float(seconds)
-        m = int(sec // 60)
-        s = int(sec % 60)
-        return f"{m}:{s:02d}"
-    except (ValueError, TypeError):
-        return "0:30"
-
-def format_filesize(size_bytes) -> str:
-    """Format bytes into readable string."""
-    if not size_bytes:
-        return "~ 15 MB"
-    try:
-        mb = float(size_bytes) / (1024 * 1024)
-        return f"~ {mb:.1f} MB"
-    except (ValueError, TypeError):
-        return "~ 15 MB"
 
 def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
     """
@@ -672,7 +877,104 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 if not info:
                     continue
 
+                # A. Handle Carousel (yt-dlp playlist)
+                if info.get('_type') == 'playlist':
+                    entries = list(info.get('entries') or [])
+                    if entries:
+                        items_list = []
+                        for i, e in enumerate(entries):
+                            if e.get('formats'):
+                                v_formats = e['formats']
+                                v_hd = v_formats[-1].get('url')
+                                v_sd = v_formats[0].get('url')
+                                w = v_formats[-1].get('width', 1080) or 1080
+                                h = v_formats[-1].get('height', 1920) or 1920
+                                th = e.get('thumbnail')
+                                dur = format_duration(e.get('duration', 30.0))
+                                dur_sec = float(e.get('duration', 30.0) or 30.0)
+                                a_formats = [f for f in v_formats if str(f.get('format_id', '')).endswith('a') or (f.get('vcodec') == 'none' and f.get('acodec') != 'none')]
+                                best_a = a_formats[-1]['url'] if a_formats else None
+                                items_list.append(create_media_item(
+                                    index=i+1,
+                                    media_type="video",
+                                    url=v_hd,
+                                    thumbnail=th,
+                                    shortcode=shortcode,
+                                    width=w,
+                                    height=h,
+                                    duration=dur,
+                                    duration_seconds=dur_sec,
+                                    has_audio=bool(best_a),
+                                    download_url_audio=best_a,
+                                    separate_audio_url=best_a,
+                                    download_url_sd=v_sd,
+                                    available=bool(v_hd)
+                                ))
+                            else:
+                                thumbs = e.get('thumbnails') or []
+                                best_img = thumbs[-1].get('url') if thumbs else e.get('url')
+                                items_list.append(create_media_item(
+                                    index=i+1,
+                                    media_type="image",
+                                    url=best_img,
+                                    thumbnail=best_img,
+                                    shortcode=shortcode,
+                                    width=1080,
+                                    height=1080,
+                                    available=bool(best_img)
+                                ))
+                        title = info.get('title') or f"Instagram Carousel [{shortcode}]"
+                        author = info.get('channel') or info.get('uploader') or 'instagram_user'
+                        res = {
+                            "success": True,
+                            "is_mock": False,
+                            "media_type": "carousel",
+                            "shortcode": shortcode,
+                            "title": re.sub(r'[\r\n]+', ' ', title).strip()[:100],
+                            "author": author,
+                            "author_avatar": f"https://ui-avatars.com/api/?name={requests.utils.quote(str(author))}&background=e1306c&color=fff&size=128&bold=true",
+                            "thumbnail": items_list[0]['thumbnail'] if items_list else '',
+                            "total_items": len(items_list),
+                            "available_items": len([x for x in items_list if x.get('available')]),
+                            "items": items_list,
+                            "direct_link": normalized_url,
+                            "source": "instagram_ytdlp"
+                        }
+                        register_media_meta(shortcode, res)
+                        return res
+
                 formats = info.get('formats', [])
+
+                # B. Handle Single Image Post
+                if not formats and (info.get('thumbnails') or info.get('url')):
+                    thumbs = info.get('thumbnails') or []
+                    best_img = thumbs[-1].get('url') if thumbs else info.get('url')
+                    title = info.get('title') or f"Instagram Post [{shortcode}]"
+                    author = info.get('channel') or info.get('uploader') or 'instagram_user'
+                    res = {
+                        "success": True,
+                        "is_mock": False,
+                        "media_type": "image",
+                        "shortcode": shortcode,
+                        "title": re.sub(r'[\r\n]+', ' ', title).strip()[:100],
+                        "author": author,
+                        "author_avatar": f"https://ui-avatars.com/api/?name={requests.utils.quote(str(author))}&background=e1306c&color=fff&size=128&bold=true",
+                        "thumbnail": best_img,
+                        "image_url": best_img,
+                        "download_url_hd": best_img,
+                        "download_url_sd": best_img,
+                        "filename": "ClipOwn_Post.jpg",
+                        "format": "JPG (Original Quality)",
+                        "resolution": "1080 x 1080",
+                        "size": "~ 2.5 MB",
+                        "has_audio": False,
+                        "duration": "N/A",
+                        "duration_seconds": 0.0,
+                        "direct_link": normalized_url,
+                        "source": "instagram_ytdlp"
+                    }
+                    register_media_meta(shortcode, res)
+                    return res
 
             # 1. Dedicated audio streams (master audio with speaking voice + mixed BGM)
             audio_formats = [
@@ -860,6 +1162,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             res = {
                 "success": True,
                 "is_mock": False,
+                "media_type": "reel" if "reel" in normalized_url else "video",
                 "shortcode": shortcode,
                 "title": title,
                 "author": author,
@@ -909,6 +1212,114 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
         register_media_meta(shortcode, first_pass_res)
         return first_pass_res
 
+    # Before failing, attempt Polaris web extraction for carousels, image posts, or videos
+    try:
+        page_html = ""
+        if curl_requests:
+            try:
+                r_c = curl_requests.get(normalized_url, impersonate="chrome", timeout=12)
+                if r_c.status_code == 200 and len(r_c.text) > 1000:
+                    page_html = r_c.text
+            except Exception:
+                pass
+        if not page_html:
+            r_p = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
+            if r_p.status_code == 200:
+                page_html = r_p.text
+
+        if page_html:
+            prod = extract_from_polaris_html(page_html)
+            if prod:
+                user = prod.get('user') or {}
+                author = user.get('username') or user.get('full_name') or 'instagram_user'
+                author_avatar = user.get('profile_pic_url') or f"https://ui-avatars.com/api/?name={requests.utils.quote(author)}&background=e1306c&color=fff&size=128&bold=true"
+                cap = prod.get('caption', {}).get('text') if isinstance(prod.get('caption'), dict) else ''
+                clean_title = re.sub(r'[\r\n]+', ' ', cap).strip()[:100] if cap else ''
+
+                cm = prod.get('carousel_media')
+                if cm or prod.get('media_type') == 8:
+                    items_list = [parse_product_media_dict(sub, index=i+1, shortcode=shortcode) for i, sub in enumerate(cm or [])]
+                    res = {
+                        "success": True,
+                        "is_mock": False,
+                        "media_type": "carousel",
+                        "shortcode": shortcode,
+                        "title": clean_title or f"Instagram Carousel [{shortcode}]",
+                        "author": author,
+                        "author_avatar": author_avatar,
+                        "thumbnail": items_list[0]['thumbnail'] if items_list else '',
+                        "total_items": len(items_list),
+                        "available_items": len([x for x in items_list if x.get('available')]),
+                        "items": items_list,
+                        "carousel_items": items_list,
+                        "direct_link": normalized_url,
+                        "source": "instagram_polaris_web"
+                    }
+                    register_media_meta(shortcode, res)
+                    return res
+                elif prod.get('media_type') == 1 or (not prod.get('video_versions') and prod.get('image_versions2')):
+                    cands = prod.get('image_versions2', {}).get('candidates', [])
+                    cands_sorted = sorted(cands, key=lambda x: (x.get('width', 0) * x.get('height', 0)), reverse=True) if cands else []
+                    best_img = cands_sorted[0].get('url') if cands_sorted else ''
+                    w = cands_sorted[0].get('width', 1080) if cands_sorted else 1080
+                    h = cands_sorted[0].get('height', 1080) if cands_sorted else 1080
+                    res = {
+                        "success": True,
+                        "is_mock": False,
+                        "media_type": "image",
+                        "shortcode": shortcode,
+                        "title": clean_title or f"Instagram Post [{shortcode}]",
+                        "author": author,
+                        "author_avatar": author_avatar,
+                        "thumbnail": best_img,
+                        "image_url": best_img,
+                        "download_url_hd": best_img,
+                        "download_url_sd": best_img,
+                        "filename": "ClipOwn_Post.jpg",
+                        "format": "JPG (Original Quality)",
+                        "resolution": f"{w} x {h}",
+                        "size": "~ 2.5 MB",
+                        "has_audio": False,
+                        "duration": "N/A",
+                        "duration_seconds": 0.0,
+                        "direct_link": normalized_url,
+                        "source": "instagram_polaris_web"
+                    }
+                    register_media_meta(shortcode, res)
+                    return res
+                elif prod.get('video_versions'):
+                    single_v = parse_product_media_dict(prod, index=1, shortcode=shortcode)
+                    res = {
+                        "success": True,
+                        "is_mock": False,
+                        "media_type": "video",
+                        "shortcode": shortcode,
+                        "title": clean_title or f"Instagram Video [{shortcode}]",
+                        "author": author,
+                        "author_avatar": author_avatar,
+                        "thumbnail": single_v.get('thumbnail'),
+                        "duration": single_v.get('duration', '0:30'),
+                        "duration_seconds": single_v.get('duration_seconds', 30.0),
+                        "audio_start_offset": 0.0,
+                        "format": "MP4 (H.264)",
+                        "resolution": single_v.get('resolution', '1080 x 1920'),
+                        "size": "~ 15 MB",
+                        "has_audio": single_v.get('has_audio', False),
+                        "auth_required": not single_v.get('has_audio', False),
+                        "download_url_hd": single_v.get('download_url_hd'),
+                        "download_url_sd": single_v.get('download_url_sd'),
+                        "download_url_audio": single_v.get('download_url_audio'),
+                        "separate_audio_url": single_v.get('separate_audio_url'),
+                        "sd_audio_url": None,
+                        "preview_url": single_v.get('download_url_sd') or single_v.get('download_url_hd'),
+                        "direct_link": normalized_url,
+                        "source": "instagram_polaris_web"
+                    }
+                    register_media_meta(shortcode, res)
+                    return res
+    except Exception:
+        pass
+
     err_text = str(last_error) if last_error else "Unknown error"
     if effective_cookie and any(term in err_text.lower() for term in ["login", "checkpoint", "unauthorized", "expecting value in ''"]):
         return {
@@ -921,7 +1332,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
     elif "login" in err_text.lower() or "private" in err_text.lower():
         msg = "This Instagram video is restricted or from a private account. Please add your session cookie in Settings to download."
     else:
-        msg = f"Failed to extract video: {err_text.splitlines()[-1] if err_text else 'Unknown error'}"
+        msg = f"Failed to extract media: {err_text.splitlines()[-1] if err_text else 'Unknown error'}"
 
     return {
         "success": False,
@@ -961,10 +1372,11 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
         except Exception as e:
             print(f"Direct API extraction attempt skipped: {e}")
 
-    # If direct_res found an authentic master DASH audio stream (voice + mixed audio):
-    if direct_res and direct_res.get('success') and direct_res.get('dash_audio_url'):
-        register_media_meta(shortcode, direct_res)
-        return direct_res
+    # If direct_res found carousel, image, or authentic master DASH audio stream:
+    if direct_res and direct_res.get('success'):
+        if direct_res.get('media_type') in ['carousel', 'image'] or direct_res.get('dash_audio_url'):
+            register_media_meta(shortcode, direct_res)
+            return direct_res
 
     # 2. Extract via yt-dlp:
     # yt-dlp extracts the web DASH manifest which contains the complete rendered master audio stream
@@ -972,7 +1384,7 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
     yt_res = extract_via_ytdlp(normalized_url, effective_cookie)
     if yt_res and yt_res.get('session_expired'):
         return yt_res
-    if yt_res and yt_res.get('success') and yt_res.get('has_audio'):
+    if yt_res and yt_res.get('success') and (yt_res.get('has_audio') or yt_res.get('media_type') in ['carousel', 'image']):
         # If direct_res had authentic metadata (HD avatar, real username, exact duration), attach to yt_res
         if direct_res and direct_res.get('success'):
             if direct_res.get('author_avatar') and direct_res['author_avatar'].startswith('http'):

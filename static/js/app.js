@@ -38,6 +38,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnDownloadHD = document.getElementById('btnDownloadHD');
     const btnDownloadSD = document.getElementById('btnDownloadSD');
     const btnDownloadAudio = document.getElementById('btnDownloadAudio');
+    const btnDownloadImage = document.getElementById('btnDownloadImage');
+    const downloadActionsGrid = document.getElementById('downloadActionsGrid');
+    const sourceTagText = document.getElementById('sourceTagText');
+
+    // Carousel Elements
+    const carouselSection = document.getElementById('carouselSection');
+    const carouselItemCountBadge = document.getElementById('carouselItemCountBadge');
+    const btnCarouselSelectAll = document.getElementById('btnCarouselSelectAll');
+    const btnCarouselDeselectAll = document.getElementById('btnCarouselDeselectAll');
+    const btnCarouselDownloadSelected = document.getElementById('btnCarouselDownloadSelected');
+    const carouselSelectedCount = document.getElementById('carouselSelectedCount');
+    const btnCarouselDownloadAll = document.getElementById('btnCarouselDownloadAll');
+    const carouselItemsGrid = document.getElementById('carouselItemsGrid');
 
     // Download Progress & Status Elements
     const downloadProgressContainer = document.getElementById('downloadProgressContainer');
@@ -388,19 +401,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        if (previewThumbnail) {
-            previewThumbnail.setAttribute('referrerpolicy', 'no-referrer');
-            if (data.thumbnail) {
-                previewThumbnail.src = data.thumbnail;
-            }
-        }
-
-        previewDuration.textContent = data.duration || '0:30';
         creatorName.textContent = `@${data.author || 'instagram_user'}`;
-        videoCaption.textContent = data.title || 'Instagram Video';
-        specFormat.textContent = data.format || 'MP4';
-        specResolution.textContent = data.resolution || '1080 x 1920';
-        specSize.textContent = data.size || '18.5 MB';
+        videoCaption.textContent = data.title || 'Instagram Media';
 
         // Toggle authentication notice banner
         if (data.auth_required && authNoticeBanner) {
@@ -409,13 +411,241 @@ document.addEventListener('DOMContentLoaded', () => {
             authNoticeBanner.classList.add('hidden');
         }
 
-        // Initialize Trimmer & Video Preview
-        initTrimmer(data);
+        const isCarousel = (data.media_type === 'carousel');
+        const isImage = (data.media_type === 'image');
+
+        if (isCarousel) {
+            renderCarouselView(data);
+        } else if (isImage) {
+            renderImageView(data);
+        } else {
+            renderVideoView(data);
+        }
 
         resultState.classList.remove('hidden');
         if (window.lucide) window.lucide.createIcons({ root: resultState });
 
         resultState.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function renderCarouselView(data) {
+        const items = data.carousel_items || data.items || [];
+        const total = items.length;
+
+        if (sourceTagText) {
+            sourceTagText.textContent = `Instagram Carousel (${total} items)`;
+        }
+
+        specFormat.textContent = 'Mixed / ZIP';
+        specResolution.textContent = `${total} Items`;
+        specSize.textContent = data.size || `~ ${(total * 2.2).toFixed(1)} MB`;
+
+        // Main preview thumbnail displays the first carousel item
+        const firstItem = items[0] || {};
+        const firstThumb = firstItem.thumbnail || firstItem.image_url || data.thumbnail;
+        if (previewThumbnail) {
+            previewThumbnail.setAttribute('referrerpolicy', 'no-referrer');
+            if (firstThumb) {
+                previewThumbnail.src = firstThumb;
+                previewThumbnail.classList.remove('hidden');
+            }
+        }
+        if (previewVideo) {
+            previewVideo.pause();
+            previewVideo.classList.add('hidden');
+        }
+        if (playOverlayBtn) playOverlayBtn.classList.add('hidden');
+        if (previewDuration) previewDuration.classList.add('hidden');
+
+        // Hide standard download actions grid & trimmer for carousels
+        if (downloadActionsGrid) downloadActionsGrid.classList.add('hidden');
+        if (trimToolSection) trimToolSection.classList.add('hidden');
+
+        // Show Carousel gallery & toolbar
+        if (carouselSection) carouselSection.classList.remove('hidden');
+        if (carouselItemCountBadge) {
+            carouselItemCountBadge.textContent = `Carousel • ${total} items`;
+        }
+
+        renderCarouselGrid(items);
+    }
+
+    function renderImageView(data) {
+        if (sourceTagText) {
+            sourceTagText.textContent = 'Instagram Post';
+        }
+
+        specFormat.textContent = data.format || 'JPG';
+        specResolution.textContent = data.resolution || 'High-Res';
+        specSize.textContent = data.size || '~ 2.5 MB';
+
+        const imgSrc = data.image_url || data.thumbnail;
+        if (previewThumbnail) {
+            previewThumbnail.setAttribute('referrerpolicy', 'no-referrer');
+            if (imgSrc) {
+                previewThumbnail.src = imgSrc;
+                previewThumbnail.classList.remove('hidden');
+            }
+        }
+        if (previewVideo) {
+            previewVideo.pause();
+            previewVideo.classList.add('hidden');
+        }
+        if (playOverlayBtn) playOverlayBtn.classList.add('hidden');
+        if (previewDuration) previewDuration.classList.add('hidden');
+
+        // Show download actions grid with only Image button
+        if (downloadActionsGrid) downloadActionsGrid.classList.remove('hidden');
+        if (btnDownloadHD) btnDownloadHD.classList.add('hidden');
+        if (btnDownloadSD) btnDownloadSD.classList.add('hidden');
+        if (btnDownloadAudio) btnDownloadAudio.classList.add('hidden');
+        if (btnDownloadImage) btnDownloadImage.classList.remove('hidden');
+
+        // Hide trimmer & carousel section
+        if (trimToolSection) trimToolSection.classList.add('hidden');
+        if (carouselSection) carouselSection.classList.add('hidden');
+    }
+
+    function renderVideoView(data) {
+        const isPost = (data.direct_link && data.direct_link.includes('/p/'));
+        if (sourceTagText) {
+            sourceTagText.textContent = isPost ? 'Instagram Video Post' : 'Instagram Reel';
+        }
+
+        specFormat.textContent = data.format || 'MP4';
+        specResolution.textContent = data.resolution || '1080 x 1920';
+        specSize.textContent = data.size || '18.5 MB';
+
+        if (previewThumbnail) {
+            previewThumbnail.setAttribute('referrerpolicy', 'no-referrer');
+            if (data.thumbnail) {
+                previewThumbnail.src = data.thumbnail;
+                previewThumbnail.classList.remove('hidden');
+            }
+        }
+        if (playOverlayBtn) playOverlayBtn.classList.remove('hidden');
+        if (previewDuration) {
+            previewDuration.classList.remove('hidden');
+            previewDuration.textContent = data.duration || '0:30';
+        }
+
+        // Show download actions grid with Video & Audio buttons, hide Image button
+        if (downloadActionsGrid) downloadActionsGrid.classList.remove('hidden');
+        if (btnDownloadHD) btnDownloadHD.classList.remove('hidden');
+        if (btnDownloadSD) btnDownloadSD.classList.remove('hidden');
+        if (btnDownloadAudio) btnDownloadAudio.classList.remove('hidden');
+        if (btnDownloadImage) btnDownloadImage.classList.add('hidden');
+
+        // Show trimmer, hide carousel section
+        if (trimToolSection) trimToolSection.classList.remove('hidden');
+        if (carouselSection) carouselSection.classList.add('hidden');
+
+        // Initialize Trimmer & Video Preview
+        initTrimmer(data);
+    }
+
+    const selectedCarouselIndices = new Set();
+
+    function renderCarouselGrid(items) {
+        if (!carouselItemsGrid) return;
+        carouselItemsGrid.innerHTML = '';
+        selectedCarouselIndices.clear();
+
+        items.forEach((item, idx) => {
+            const itemNum = idx + 1;
+            selectedCarouselIndices.add(idx);
+
+            const isVideo = (item.media_type === 'video');
+            const thumbUrl = item.thumbnail || item.image_url || '';
+
+            const card = document.createElement('div');
+            card.className = 'carousel-item-card is-selected';
+            card.dataset.index = idx.toString();
+
+            card.innerHTML = `
+                <div class="carousel-thumb-wrapper" title="${isVideo ? 'Click to preview video' : 'Image preview'}">
+                    <img class="carousel-thumb-img" src="${thumbUrl}" alt="Carousel Item ${itemNum}" referrerpolicy="no-referrer" loading="lazy">
+                    <span class="carousel-badge-top-left">${itemNum} of ${items.length}</span>
+                    <span class="carousel-badge-top-right ${isVideo ? 'badge-video' : 'badge-image'}">
+                        <i data-lucide="${isVideo ? 'video' : 'image'}"></i>
+                        ${isVideo ? 'Video' : 'Image'}
+                    </span>
+                    ${isVideo ? `
+                    <div class="carousel-video-play-hint">
+                        <i data-lucide="play"></i>
+                    </div>` : ''}
+                </div>
+                <div class="carousel-item-footer">
+                    <label class="carousel-checkbox-label">
+                        <input type="checkbox" class="carousel-item-checkbox" data-index="${idx}" checked>
+                        <span>Select</span>
+                    </label>
+                    <button type="button" class="btn-carousel-single-dl" data-index="${idx}" title="Download Item ${itemNum}">
+                        <i data-lucide="download"></i> Download
+                    </button>
+                </div>
+            `;
+
+            const checkbox = card.querySelector('.carousel-item-checkbox');
+            checkbox.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    selectedCarouselIndices.add(idx);
+                    card.classList.add('is-selected');
+                } else {
+                    selectedCarouselIndices.delete(idx);
+                    card.classList.remove('is-selected');
+                }
+                updateCarouselSelectedCount();
+            });
+
+            const singleDlBtn = card.querySelector('.btn-carousel-single-dl');
+            singleDlBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                downloadSingleCarouselItem(item, itemNum);
+            });
+
+            const thumbWrapper = card.querySelector('.carousel-thumb-wrapper');
+            thumbWrapper.addEventListener('click', () => {
+                if (previewThumbnail) {
+                    previewThumbnail.src = thumbUrl;
+                    previewThumbnail.classList.remove('hidden');
+                }
+                if (isVideo) {
+                    if (previewVideo) {
+                        const videoSource = item.video_url || item.url;
+                        const audioSource = item.separate_audio_url || item.download_url_audio;
+                        let streamEndpoint = `/api/stream?url=${encodeURIComponent(videoSource)}&shortcode=${encodeURIComponent(item.shortcode || currentMedia?.shortcode || '')}`;
+                        if (audioSource) streamEndpoint += `&audio_url=${encodeURIComponent(audioSource)}`;
+                        if (item.audio_start_offset != null) streamEndpoint += `&audio_start=${encodeURIComponent(item.audio_start_offset)}`;
+                        if (item.duration_seconds != null) streamEndpoint += `&duration=${encodeURIComponent(item.duration_seconds)}`;
+
+                        previewVideo.src = getEndpointUrl(streamEndpoint);
+                        previewVideo.classList.remove('hidden');
+                        previewThumbnail.classList.add('hidden');
+                        previewVideo.play().catch(() => {});
+                    }
+                } else {
+                    if (previewVideo) {
+                        previewVideo.pause();
+                        previewVideo.classList.add('hidden');
+                    }
+                }
+            });
+
+            carouselItemsGrid.appendChild(card);
+        });
+
+        updateCarouselSelectedCount();
+        if (window.lucide) window.lucide.createIcons({ root: carouselItemsGrid });
+    }
+
+    function updateCarouselSelectedCount() {
+        if (carouselSelectedCount) {
+            carouselSelectedCount.textContent = selectedCarouselIndices.size.toString();
+        }
+        if (btnCarouselDownloadSelected) {
+            btnCarouselDownloadSelected.disabled = (selectedCarouselIndices.size === 0);
+        }
     }
 
     // --------------------------------------------------------------------------
@@ -487,8 +717,11 @@ document.addEventListener('DOMContentLoaded', () => {
             btnDownloadHD,
             btnDownloadSD,
             btnDownloadAudio,
+            btnDownloadImage,
             btnDownloadTrimmedVideo,
-            btnDownloadTrimmedAudio
+            btnDownloadTrimmedAudio,
+            btnCarouselDownloadSelected,
+            btnCarouselDownloadAll
         ];
         buttons.forEach(btn => {
             if (btn) btn.disabled = disabled;
@@ -769,7 +1002,9 @@ document.addEventListener('DOMContentLoaded', () => {
     btnDownloadHD.addEventListener('click', () => {
         if (!currentMedia) return;
         showToast('Initiating 1080p HD Video download (with synchronized audio)...', 'success');
-        let downloadPath = `/api/download?url=${encodeURIComponent(currentMedia.download_url_hd || currentMedia.direct_link)}&filename=clipown_1080p_${currentMedia.shortcode || 'video'}.mp4&media_type=video&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
+        const isPost = (currentMedia.direct_link && currentMedia.direct_link.includes('/p/'));
+        const filename = isPost ? `ClipOwn_Video.mp4` : `clipown_1080p_${currentMedia.shortcode || 'video'}.mp4`;
+        let downloadPath = `/api/download?url=${encodeURIComponent(currentMedia.download_url_hd || currentMedia.direct_link)}&filename=${encodeURIComponent(filename)}&media_type=video&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
         const audioToUse = currentMedia.download_url_audio || currentMedia.separate_audio_url;
         if (audioToUse) {
             downloadPath += `&audio_url=${encodeURIComponent(audioToUse)}`;
@@ -782,7 +1017,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         startProgressDownload({
             url: getEndpointUrl(downloadPath),
-            filename: `clipown_1080p_${currentMedia.shortcode || 'video'}.mp4`,
+            filename,
             label: 'Downloading Video HD (1080p)',
             icon: 'download',
             mediaType: 'video',
@@ -793,7 +1028,9 @@ document.addEventListener('DOMContentLoaded', () => {
     btnDownloadSD.addEventListener('click', () => {
         if (!currentMedia) return;
         showToast('Initiating 720p Video download (with synchronized audio)...', 'success');
-        let downloadPath = `/api/download?url=${encodeURIComponent(currentMedia.download_url_sd || currentMedia.direct_link)}&filename=clipown_720p_${currentMedia.shortcode || 'video'}.mp4&media_type=video&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
+        const isPost = (currentMedia.direct_link && currentMedia.direct_link.includes('/p/'));
+        const filename = isPost ? `ClipOwn_Video_720p.mp4` : `clipown_720p_${currentMedia.shortcode || 'video'}.mp4`;
+        let downloadPath = `/api/download?url=${encodeURIComponent(currentMedia.download_url_sd || currentMedia.direct_link)}&filename=${encodeURIComponent(filename)}&media_type=video&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
         const audioToUse = currentMedia.separate_audio_url || currentMedia.sd_audio_url || currentMedia.download_url_audio;
         if (audioToUse && audioToUse !== (currentMedia.download_url_sd || currentMedia.direct_link)) {
             downloadPath += `&audio_url=${encodeURIComponent(audioToUse)}`;
@@ -806,7 +1043,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         startProgressDownload({
             url: getEndpointUrl(downloadPath),
-            filename: `clipown_720p_${currentMedia.shortcode || 'video'}.mp4`,
+            filename,
             label: 'Downloading Video (720p)',
             icon: 'download',
             mediaType: 'video',
@@ -840,6 +1077,301 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // Single Image Post Download Handler
+    if (btnDownloadImage) {
+        btnDownloadImage.addEventListener('click', () => {
+            if (!currentMedia) return;
+            showToast('Initiating HD Image download...', 'success');
+            const filename = `ClipOwn_Post_${currentMedia.shortcode || 'image'}.jpg`;
+            const imgSrc = currentMedia.image_url || currentMedia.thumbnail || currentMedia.direct_link;
+            startProgressDownload({
+                url: getEndpointUrl(`/api/download?url=${encodeURIComponent(imgSrc)}&filename=${encodeURIComponent(filename)}&media_type=image`),
+                filename,
+                label: 'Downloading Image (HD)',
+                icon: 'image',
+                mediaType: 'image',
+                sourceButton: btnDownloadImage
+            });
+        });
+    }
+
+    // Carousel Download Handlers
+    function downloadSingleCarouselItem(item, itemIndex) {
+        const numStr = String(itemIndex).padStart(2, '0');
+        const isVideo = (item.media_type === 'video');
+        const ext = isVideo ? 'mp4' : 'jpg';
+        const filename = `ClipOwn_Carousel_${numStr}.${ext}`;
+
+        if (isVideo) {
+            const videoSource = item.video_url || item.url;
+            const audioSource = item.separate_audio_url || item.download_url_audio;
+            let q = `/api/download?url=${encodeURIComponent(videoSource)}&filename=${encodeURIComponent(filename)}&media_type=video&shortcode=${encodeURIComponent(item.shortcode || currentMedia?.shortcode || '')}`;
+            if (audioSource) q += `&audio_url=${encodeURIComponent(audioSource)}`;
+            if (item.audio_start_offset != null) q += `&audio_start=${encodeURIComponent(item.audio_start_offset)}`;
+            if (item.duration_seconds != null) q += `&duration=${encodeURIComponent(item.duration_seconds)}`;
+
+            startProgressDownload({
+                url: getEndpointUrl(q),
+                filename,
+                label: `Downloading Carousel Item ${itemIndex}`,
+                icon: 'download',
+                mediaType: 'video'
+            });
+        } else {
+            const imgSrc = item.image_url || item.url || item.thumbnail;
+            startProgressDownload({
+                url: getEndpointUrl(`/api/download?url=${encodeURIComponent(imgSrc)}&filename=${encodeURIComponent(filename)}&media_type=image`),
+                filename,
+                label: `Downloading Carousel Item ${itemIndex}`,
+                icon: 'image',
+                mediaType: 'image'
+            });
+        }
+    }
+
+    async function downloadCarouselArchive(itemsToDownload) {
+        if (!itemsToDownload || itemsToDownload.length === 0) {
+            showToast('Please select at least one item to download', 'warning');
+            return;
+        }
+
+        // When a single item is downloaded, download the direct file (not in a ZIP)
+        if (itemsToDownload.length === 1) {
+            const single = itemsToDownload[0];
+            downloadSingleCarouselItem(single.item, single.index);
+            return;
+        }
+
+        const total = itemsToDownload.length;
+        if (isDownloadInProgress && activeDownloadAbortController) {
+            activeDownloadAbortController.abort();
+            activeDownloadAbortController = null;
+        }
+
+        resetDownloadProgressUI();
+        isDownloadInProgress = true;
+        setAllDownloadButtonsDisabled(true);
+
+        activeDownloadRetryFn = () => downloadCarouselArchive(itemsToDownload);
+
+        if (downloadProgressContainer) {
+            downloadProgressContainer.classList.remove('hidden');
+            downloadProgressContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        if (progressLabel) progressLabel.textContent = 'Downloading Carousel';
+        if (progressFilename) progressFilename.textContent = `ClipOwn_Carousel.zip (${total} items)`;
+        if (progressIconBadge) {
+            progressIconBadge.innerHTML = `<i data-lucide="archive"></i>`;
+            if (window.lucide) window.lucide.createIcons({ root: progressIconBadge });
+        }
+
+        const succeededItems = [];
+        const failedItems = [];
+        const zip = (window.JSZip) ? new window.JSZip() : null;
+        activeDownloadAbortController = new AbortController();
+        const clientCookie = localStorage.getItem('clipown_ig_cookie') || '';
+        const headers = clientCookie ? { 'X-IG-Cookie': clientCookie } : {};
+
+        for (let i = 0; i < total; i++) {
+            if (activeDownloadAbortController.signal.aborted) {
+                hideDownloadProgress();
+                return;
+            }
+
+            const { item, index } = itemsToDownload[i];
+            const numStr = String(index).padStart(2, '0');
+            const isVideo = (item.media_type === 'video');
+            const ext = isVideo ? 'mp4' : 'jpg';
+            const itemFilename = `ClipOwn_Carousel_${numStr}.${ext}`;
+
+            const currentNum = i + 1;
+            const currentPct = Math.round(((currentNum - 1) / total) * 90);
+
+            if (progressLabel) progressLabel.textContent = `Downloading Carousel (Item ${currentNum} of ${total})`;
+            if (progressFilename) progressFilename.textContent = `${itemFilename} • Item ${currentNum} of ${total}`;
+            if (progressBarFill) progressBarFill.style.width = `${currentPct}%`;
+            if (progressPercent) progressPercent.textContent = `${currentPct}%`;
+            if (progressStatusMessage) progressStatusMessage.textContent = `Fetching item ${currentNum} of ${total} (${isVideo ? 'Video' : 'Image'})...`;
+
+            try {
+                let itemDownloadUrl = '';
+                if (isVideo) {
+                    const videoSource = item.video_url || item.url;
+                    const audioSource = item.separate_audio_url || item.download_url_audio;
+                    let q = `/api/download?url=${encodeURIComponent(videoSource)}&filename=${encodeURIComponent(itemFilename)}&media_type=video&shortcode=${encodeURIComponent(item.shortcode || currentMedia?.shortcode || '')}`;
+                    if (audioSource) q += `&audio_url=${encodeURIComponent(audioSource)}`;
+                    if (item.audio_start_offset != null) q += `&audio_start=${encodeURIComponent(item.audio_start_offset)}`;
+                    if (item.duration_seconds != null) q += `&duration=${encodeURIComponent(item.duration_seconds)}`;
+                    itemDownloadUrl = getEndpointUrl(q);
+                } else {
+                    const imgSrc = item.image_url || item.url || item.thumbnail;
+                    itemDownloadUrl = getEndpointUrl(`/api/download?url=${encodeURIComponent(imgSrc)}&filename=${encodeURIComponent(itemFilename)}&media_type=image`);
+                }
+
+                const res = await fetch(itemDownloadUrl, {
+                    signal: activeDownloadAbortController.signal,
+                    headers
+                });
+
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const blobData = await res.blob();
+                if (zip) {
+                    zip.file(itemFilename, blobData);
+                }
+                succeededItems.push({ filename: itemFilename, blob: blobData, url: itemDownloadUrl });
+            } catch (fetchErr) {
+                if (fetchErr.name === 'AbortError') {
+                    hideDownloadProgress();
+                    return;
+                }
+                console.warn(`Failed to fetch carousel item ${index}:`, fetchErr);
+                failedItems.push(index);
+            }
+        }
+
+        if (succeededItems.length === 0) {
+            if (progressCard) progressCard.classList.add('state-error');
+            if (progressPercent) progressPercent.textContent = 'Failed';
+            if (progressStatusMessage) progressStatusMessage.textContent = 'Carousel download failed';
+            if (progressErrorMessage) progressErrorMessage.textContent = 'Could not access carousel items.';
+            if (progressErrorView) progressErrorView.classList.remove('hidden');
+            showToast('Failed to download carousel items', 'error');
+            enableAllDownloadButtons();
+            isDownloadInProgress = false;
+            return;
+        }
+
+        // Package ZIP
+        if (progressStatusMessage) progressStatusMessage.textContent = 'Packaging ZIP archive...';
+        if (progressBarFill) progressBarFill.style.width = '95%';
+        if (progressPercent) progressPercent.textContent = '95%';
+
+        try {
+            let zipBlob = null;
+            if (zip) {
+                zipBlob = await zip.generateAsync({ type: 'blob' }, (metadata) => {
+                    if (metadata.percent) {
+                        const pct = Math.min(99, Math.round(95 + (metadata.percent * 0.04)));
+                        if (progressBarFill) progressBarFill.style.width = `${pct}%`;
+                        if (progressPercent) progressPercent.textContent = `${pct}%`;
+                    }
+                });
+            } else {
+                const zipPayload = {
+                    zip_filename: 'ClipOwn_Carousel.zip',
+                    items: succeededItems.map(s => ({
+                        url: s.url,
+                        filename: s.filename,
+                        media_type: s.filename.endsWith('.mp4') ? 'video' : 'image'
+                    }))
+                };
+                const zipRes = await fetch(getEndpointUrl('/api/download-zip'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...headers },
+                    body: JSON.stringify(zipPayload),
+                    signal: activeDownloadAbortController.signal
+                });
+                if (!zipRes.ok) throw new Error('ZIP bundling failed');
+                zipBlob = await zipRes.blob();
+            }
+
+            const zipBlobUrl = URL.createObjectURL(zipBlob);
+            const a = document.createElement('a');
+            a.href = zipBlobUrl;
+            a.download = 'ClipOwn_Carousel.zip';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(zipBlobUrl), 25000);
+
+            if (progressBarFill) progressBarFill.style.width = '100%';
+            if (progressPercent) progressPercent.textContent = '100%';
+            if (progressCard) progressCard.classList.add('state-complete');
+            if (progressIconBadge) {
+                progressIconBadge.innerHTML = `<i data-lucide="check-circle"></i>`;
+                if (window.lucide) window.lucide.createIcons({ root: progressIconBadge });
+            }
+
+            if (failedItems.length > 0) {
+                if (progressStatusMessage) progressStatusMessage.textContent = `Downloaded ${succeededItems.length} of ${total} items. Some media could not be accessed.`;
+                showToast('Some carousel media could not be accessed.', 'warning', 6000);
+            } else {
+                if (progressStatusMessage) progressStatusMessage.textContent = 'Carousel ZIP archive ready & saved! 🎉';
+                showToast('ClipOwn_Carousel.zip downloaded successfully!', 'success');
+            }
+
+            enableAllDownloadButtons();
+            isDownloadInProgress = false;
+
+            autoDismissTimer = setTimeout(() => {
+                if (!isDownloadInProgress && progressCard && progressCard.classList.contains('state-complete')) {
+                    hideDownloadProgress();
+                }
+            }, 6000);
+
+        } catch (zipErr) {
+            if (zipErr.name === 'AbortError') {
+                hideDownloadProgress();
+                return;
+            }
+            console.error('ZIP generation error:', zipErr);
+            showToast('Error generating ZIP file', 'error');
+            hideDownloadProgress();
+        }
+    }
+
+    // Carousel Toolbar Button Listeners
+    if (btnCarouselSelectAll) {
+        btnCarouselSelectAll.addEventListener('click', () => {
+            const items = currentMedia?.carousel_items || currentMedia?.items;
+            if (!items) return;
+            selectedCarouselIndices.clear();
+            const checkboxes = carouselItemsGrid?.querySelectorAll('.carousel-item-checkbox') || [];
+            checkboxes.forEach((cb, idx) => {
+                cb.checked = true;
+                selectedCarouselIndices.add(idx);
+            });
+            const cards = carouselItemsGrid?.querySelectorAll('.carousel-item-card') || [];
+            cards.forEach(card => card.classList.add('is-selected'));
+            updateCarouselSelectedCount();
+        });
+    }
+
+    if (btnCarouselDeselectAll) {
+        btnCarouselDeselectAll.addEventListener('click', () => {
+            selectedCarouselIndices.clear();
+            const checkboxes = carouselItemsGrid?.querySelectorAll('.carousel-item-checkbox') || [];
+            checkboxes.forEach(cb => cb.checked = false);
+            const cards = carouselItemsGrid?.querySelectorAll('.carousel-item-card') || [];
+            cards.forEach(card => card.classList.remove('is-selected'));
+            updateCarouselSelectedCount();
+        });
+    }
+
+    if (btnCarouselDownloadSelected) {
+        btnCarouselDownloadSelected.addEventListener('click', () => {
+            const items = currentMedia?.carousel_items || currentMedia?.items;
+            if (!items) return;
+            const toDownload = [];
+            items.forEach((item, idx) => {
+                if (selectedCarouselIndices.has(idx)) {
+                    toDownload.push({ item, index: idx + 1 });
+                }
+            });
+            downloadCarouselArchive(toDownload);
+        });
+    }
+
+    if (btnCarouselDownloadAll) {
+        btnCarouselDownloadAll.addEventListener('click', () => {
+            const items = currentMedia?.carousel_items || currentMedia?.items;
+            if (!items) return;
+            const toDownload = items.map((item, idx) => ({ item, index: idx + 1 }));
+            downloadCarouselArchive(toDownload);
+        });
+    }
+
     copyDirectLinkBtn.addEventListener('click', async () => {
         if (!currentMedia || !currentMedia.direct_link) return;
         try {
@@ -856,6 +1388,9 @@ document.addEventListener('DOMContentLoaded', () => {
         videoUrlInput.value = '';
         toggleClearButton();
         cleanupTrimmer();
+        if (carouselSection) carouselSection.classList.add('hidden');
+        if (carouselItemsGrid) carouselItemsGrid.innerHTML = '';
+        selectedCarouselIndices.clear();
         currentMedia = null;
         document.getElementById('downloader').scrollIntoView({ behavior: 'smooth' });
     }

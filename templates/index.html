@@ -182,7 +182,7 @@
                                     <img id="creatorAvatar" src="" alt="Creator Avatar" class="creator-avatar" referrerpolicy="no-referrer">
                                     <div class="creator-meta">
                                         <span id="creatorName" class="creator-username">@instagram_user</span>
-                                        <span class="source-tag"><i data-lucide="instagram"></i> Instagram Reel</span>
+                                        <span class="source-tag" id="sourceTagBadge"><i data-lucide="instagram"></i> <span id="sourceTagText">Instagram Reel</span></span>
                                     </div>
                                 </div>
 
@@ -264,7 +264,7 @@
                                 </div>
 
                                 <!-- Standard Full-Length Action Buttons List -->
-                                <div class="download-actions-grid">
+                                <div class="download-actions-grid" id="downloadActionsGrid">
                                     <button type="button" class="btn-download-action btn-hd" id="btnDownloadHD">
                                         <div class="btn-action-text">
                                             <span class="primary-text"><i data-lucide="download"></i> Download Video HD</span>
@@ -283,6 +283,13 @@
                                         <div class="btn-action-text">
                                             <span class="primary-text"><i data-lucide="music"></i> Download Audio Only</span>
                                             <span class="secondary-text">High-bitrate MP3</span>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="btn-download-action btn-image hidden" id="btnDownloadImage">
+                                        <div class="btn-action-text">
+                                            <span class="primary-text"><i data-lucide="image"></i> Download Image (HD)</span>
+                                            <span class="secondary-text">Original Full Resolution JPG</span>
                                         </div>
                                     </button>
                                 </div>
@@ -387,6 +394,36 @@
                                         <i data-lucide="refresh-cw"></i> Download Another
                                     </button>
                                 </div>
+                            </div>
+                        </div>
+
+                        <!-- Instagram Carousel Multi-Item Gallery Section -->
+                        <div id="carouselSection" class="carousel-section hidden">
+                            <div class="carousel-section-header">
+                                <div class="carousel-title-group">
+                                    <div class="carousel-badge-pill">
+                                        <i data-lucide="layers"></i>
+                                        <span id="carouselItemCountBadge">Carousel • 0 items</span>
+                                    </div>
+                                    <span class="carousel-subtext">Download individual items or select multiple to bundle into a ZIP archive</span>
+                                </div>
+                                <div class="carousel-toolbar-actions">
+                                    <button type="button" id="btnCarouselSelectAll" class="btn-carousel-util">
+                                        <i data-lucide="check-square"></i> Select All
+                                    </button>
+                                    <button type="button" id="btnCarouselDeselectAll" class="btn-carousel-util">
+                                        <i data-lucide="square"></i> Deselect All
+                                    </button>
+                                    <button type="button" id="btnCarouselDownloadSelected" class="btn-carousel-action btn-carousel-selected">
+                                        <i data-lucide="download"></i> Download Selected (<span id="carouselSelectedCount">0</span>)
+                                    </button>
+                                    <button type="button" id="btnCarouselDownloadAll" class="btn-carousel-action btn-carousel-all">
+                                        <i data-lucide="archive"></i> Download All (ZIP)
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="carouselItemsGrid" class="carousel-items-grid">
+                                <!-- Dynamically rendered carousel cards -->
                             </div>
                         </div>
                     </div>
@@ -823,7 +860,9 @@
         </div>
     </div>
 
+    <!-- JSZip for in-browser client bundling -->
+    <script src="static/js/jszip.min.js"></script>
     <!-- Application Script -->
-    <script src="static/js/app.js?v=20260917-audio-v1"></script>
+    <script src="static/js/app.js?v=20260918-v1"></script>
 </body>
 </html>

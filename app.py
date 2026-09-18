@@ -5,6 +5,10 @@ Backend Server (FastAPI)
 
 import os
 import re
+import zipfile
+import tempfile
+import uuid
+from typing import List, Optional
 import requests
 from fastapi import FastAPI, Query, HTTPException, Request, Response, BackgroundTasks
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, FileResponse
@@ -34,7 +38,7 @@ ensure_ffmpeg()
 app = FastAPI(
     title="ClipOwn API",
     description="Modern Instagram Video & Reel Downloader API",
-    version="1.1.7"
+    version="1.1.8"
 )
 
 # Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
@@ -263,10 +267,18 @@ async def download_media(
         if req.status_code != 200:
             raise HTTPException(status_code=req.status_code, detail="Media stream provider returned an error.")
 
-        content_type = req.headers.get("Content-Type", "video/mp4")
+        is_image = media_type.lower() == "image" or filename.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))
+        content_type = req.headers.get("Content-Type")
+        if not content_type or "octet-stream" in content_type:
+            content_type = "image/jpeg" if is_image else "video/mp4"
+
         safe_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', filename)
-        if not safe_filename.endswith(('.mp4', '.mp3', '.m4a')):
-            safe_filename += '.mp4'
+        if is_image:
+            if not safe_filename.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
+                safe_filename += '.jpg'
+        else:
+            if not safe_filename.lower().endswith(('.mp4', '.mp3', '.m4a')):
+                safe_filename += '.mp4'
 
         def iterfile():
             for chunk in req.iter_content(chunk_size=1024 * 64):
@@ -522,10 +534,103 @@ async def save_cookie(payload: CookiePayload):
     except Exception as e:
         return {"success": False, "message": str(e)}
 
+class ZipDownloadItem(BaseModel):
+    url: str
+    filename: str
+    media_type: str = "video"
+    audio_url: Optional[str] = None
+    audio_start: Optional[float] = 0.0
+    duration: Optional[float] = None
+    shortcode: Optional[str] = None
+
+class ZipDownloadPayload(BaseModel):
+    shortcode: Optional[str] = "Carousel"
+    zip_filename: Optional[str] = "ClipOwn_Carousel.zip"
+    items: List[ZipDownloadItem]
+
+@app.post("/api/download-zip")
+async def download_carousel_zip(
+    payload: ZipDownloadPayload,
+    background_tasks: BackgroundTasks
+):
+    """
+    Downloads multiple carousel media items, muxes DASH video+audio where required,
+    and packages them in order into a ZIP archive for client download.
+    """
+    if not payload.items:
+        raise HTTPException(status_code=400, detail="No items provided to package into zip.")
+
+    temp_dir = tempfile.gettempdir()
+    zip_path = os.path.join(temp_dir, f"clipown_carousel_{uuid.uuid4().hex[:8]}.zip")
+
+    added_files = 0
+    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_f:
+        for idx, item in enumerate(payload.items):
+            safe_fn = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', item.filename.strip())
+            is_image = item.media_type.lower() == "image" or safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))
+            
+            # Ensure correct extension
+            if is_image and not safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
+                safe_fn += f"_{idx+1:02d}.jpg"
+            elif not is_image and not safe_fn.lower().endswith(('.mp4', '.m4a')):
+                safe_fn += f"_{idx+1:02d}.mp4"
+
+            # 1. Video with separate audio track
+            if not is_image and item.audio_url and item.audio_url.lower() not in ["none", "null", "undefined", item.url.lower()]:
+                try:
+                    muxed = mux_video_audio(item.url, item.audio_url, audio_start=item.audio_start or 0.0, duration=item.duration)
+                    if os.path.exists(muxed) and os.path.getsize(muxed) > 1000:
+                        zip_f.write(muxed, arcname=safe_fn)
+                        added_files += 1
+                        try:
+                            os.remove(muxed)
+                        except OSError:
+                            pass
+                        continue
+                except Exception as e:
+                    print(f"Zip mux failed for {safe_fn}: {e}, falling back to stream")
+
+            # 2. Direct fetch stream (image or progressive video)
+            try:
+                headers = {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                    "Accept": "*/*",
+                }
+                r = requests.get(item.url, headers=headers, timeout=25)
+                if r.status_code == 200 and len(r.content) > 100:
+                    zip_f.writestr(safe_fn, r.content)
+                    added_files += 1
+            except Exception as e:
+                print(f"Failed to fetch item {safe_fn} for zip: {e}")
+
+    if added_files == 0:
+        if os.path.exists(zip_path):
+            try:
+                os.remove(zip_path)
+            except OSError:
+                pass
+        raise HTTPException(status_code=400, detail="No accessible media items could be retrieved to build the ZIP.")
+
+    background_tasks.add_task(os.remove, zip_path)
+    safe_zip_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', payload.zip_filename or "ClipOwn_Carousel.zip")
+    if not safe_zip_filename.lower().endswith('.zip'):
+        safe_zip_filename += '.zip'
+
+    return FileResponse(
+        zip_path,
+        media_type="application/zip",
+        filename=safe_zip_filename,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_zip_filename}"',
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
+        }
+    )
+
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.7"}
+    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.8"}
 
 @app.get("/api/proxy-image")
 async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
