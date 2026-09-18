@@ -34,7 +34,7 @@ ensure_ffmpeg()
 app = FastAPI(
     title="ClipOwn API",
     description="Modern Instagram Video & Reel Downloader API",
-    version="1.1.6"
+    version="1.1.7"
 )
 
 # Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
@@ -525,7 +525,7 @@ async def save_cookie(payload: CookiePayload):
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.6"}
+    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.7"}
 
 @app.get("/api/proxy-image")
 async def proxy_image(url: str = Query(..., description="Image URL to proxy")):

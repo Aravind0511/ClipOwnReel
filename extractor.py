@@ -108,10 +108,12 @@ def is_valid_instagram_cookie(cookie_str: str) -> bool:
                     if val and val.lower() not in ['false', 'none', 'null', 'undefined', ''] and len(val) >= 8:
                         return True
 
-    # 3. Check raw sessionid token (e.g. 12345678%3A... or long alphanumeric string)
+    # 3. Check raw sessionid token (e.g. 12345678%3A... or 12345678:...)
     if '=' not in c and '\t' not in c and '\n' not in c and len(c) >= 15 and c.lower() not in ['false', 'none', 'null', 'undefined']:
-        if '%3A' in c or ':' in c or re.match(r'^[A-Za-z0-9_\-%:]+$', c):
-            return True
+        if '%3A' in c or ':' in c:
+            prefix = c.split('%3A')[0].split(':')[0]
+            if prefix.isdigit() and len(prefix) >= 5:
+                return True
 
     return False
 
@@ -408,7 +410,14 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
 
     for base_url in ['https://i.instagram.com/api/v1', 'https://www.instagram.com/api/v1']:
         try:
-            r = requests.get(f'{base_url}/media/{media_id}/info/', headers=headers, cookies=cookies, timeout=12)
+            r = requests.get(f'{base_url}/media/{media_id}/info/', headers=headers, cookies=cookies, timeout=12, allow_redirects=False)
+            loc = r.headers.get('Location', '').lower()
+            if r.status_code in [301, 302, 303, 307, 308] and ('login' in loc or 'checkpoint' in loc):
+                return {
+                    'success': False,
+                    'session_expired': True,
+                    'message': 'Instagram session expired or invalid. Please update your session.'
+                }
             if r.status_code in [401, 403]:
                 return {
                     'success': False,
@@ -418,7 +427,8 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
             if r.status_code == 200:
                 data = r.json()
                 msg = (data.get('message') or '').lower()
-                if msg in ['login_required', 'checkpoint_required'] or 'feedback_required' in msg:
+                status = (data.get('status') or '').lower()
+                if msg in ['login_required', 'checkpoint_required'] or 'feedback_required' in msg or status == 'fail':
                     return {
                         'success': False,
                         'session_expired': True,
