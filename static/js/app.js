@@ -115,9 +115,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const isValidCookie = (savedCookie.includes('sessionid') || (!savedCookie.includes('=') && savedCookie.trim().length > 15));
         if (!isValidCookie) {
             localStorage.removeItem('clipown_ig_cookie');
-            if (cookieInput) cookieInput.value = '';
+            if (cookieInput) {
+                cookieInput.value = '';
+                delete cookieInput.dataset.masked;
+            }
         } else {
-            if (cookieInput) cookieInput.value = savedCookie;
+            if (cookieInput) {
+                cookieInput.value = '••••••••••••••••••••';
+                cookieInput.dataset.masked = 'true';
+            }
             fetch(getEndpointUrl('/api/settings/cookie'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -125,10 +131,22 @@ document.addEventListener('DOMContentLoaded', () => {
             }).then(res => res.json()).then(data => {
                 if (data && !data.success) {
                     localStorage.removeItem('clipown_ig_cookie');
-                    if (cookieInput) cookieInput.value = '';
+                    if (cookieInput) {
+                        cookieInput.value = '';
+                        delete cookieInput.dataset.masked;
+                    }
                 }
             }).catch(() => {});
         }
+    }
+
+    if (cookieInput) {
+        cookieInput.addEventListener('focus', () => {
+            if (cookieInput.dataset.masked === 'true') {
+                cookieInput.value = '';
+                delete cookieInput.dataset.masked;
+            }
+        });
     }
 
     // --------------------------------------------------------------------------
@@ -265,20 +283,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? (localStorage.getItem('clipown_backend_url') || '') 
                 : '';
             const clientCookie = localStorage.getItem('clipown_ig_cookie') || '';
-            let apiUrl = apiBase 
+            const apiUrl = apiBase 
                 ? `${apiBase.replace(/\/$/, '')}/api/fetch-info?url=${encodeURIComponent(url)}` 
                 : `/api/fetch-info?url=${encodeURIComponent(url)}`;
-            if (clientCookie) {
-                apiUrl += `&cookie=${encodeURIComponent(clientCookie)}`;
-            }
             
             let mediaData = null;
             try {
                 const response = await fetch(apiUrl, {
                     headers: clientCookie ? { 'X-IG-Cookie': clientCookie } : {}
                 });
-                if (response.ok) {
-                    mediaData = await response.json();
+                mediaData = await response.json();
+                if (response.status === 401 || (mediaData && mediaData.session_expired)) {
+                    localStorage.removeItem('clipown_ig_cookie');
+                    if (cookieInput) {
+                        cookieInput.value = '';
+                        delete cookieInput.dataset.masked;
+                    }
+                    const expiredMsg = (mediaData && mediaData.message) || 'Instagram session expired or invalid. Please update your session.';
+                    showToast(expiredMsg, 'error', 6000);
+                    if (settingsModal) settingsModal.classList.remove('hidden');
+                    return;
                 }
             } catch (netErr) {
                 console.warn('Backend fetch failed, checking demo fallback:', netErr);
@@ -1211,6 +1235,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (saveCookieBtn) {
         saveCookieBtn.addEventListener('click', async () => {
+            if (cookieInput && cookieInput.dataset.masked === 'true' && cookieInput.value.startsWith('••••')) {
+                closeModal();
+                return;
+            }
             const cookieVal = cookieInput ? cookieInput.value.trim() : '';
             if (!cookieVal) {
                 showToast('Please enter a valid Instagram cookie or sessionid.', 'error');
@@ -1229,6 +1257,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 const result = await res.json();
                 if (result.success) {
                     localStorage.setItem('clipown_ig_cookie', cookieVal);
+                    if (cookieInput) {
+                        cookieInput.value = '••••••••••••••••••••';
+                        cookieInput.dataset.masked = 'true';
+                    }
                     showToast('Cookie saved! Full audio extraction is now active.', 'success');
                     closeModal();
                     if (videoUrlInput && videoUrlInput.value.trim() && isInstagramUrl(videoUrlInput.value.trim())) {
@@ -1245,7 +1277,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (clearCookieBtn) {
         clearCookieBtn.addEventListener('click', async () => {
-            if (cookieInput) cookieInput.value = '';
+            if (cookieInput) {
+                cookieInput.value = '';
+                delete cookieInput.dataset.masked;
+            }
             localStorage.removeItem('clipown_ig_cookie');
             await fetch(getEndpointUrl('/api/settings/cookie'), {
                 method: 'POST',

@@ -109,8 +109,8 @@ def is_valid_instagram_cookie(cookie_str: str) -> bool:
                         return True
 
     # 3. Check raw sessionid token (e.g. 12345678%3A... or long alphanumeric string)
-    if '=' not in c and '\t' not in c and len(c) >= 15 and c.lower() not in ['false', 'none', 'null', 'undefined']:
-        if '%3A' in c or ':' in c or c.isalnum():
+    if '=' not in c and '\t' not in c and '\n' not in c and len(c) >= 15 and c.lower() not in ['false', 'none', 'null', 'undefined']:
+        if '%3A' in c or ':' in c or re.match(r'^[A-Za-z0-9_\-%:]+$', c):
             return True
 
     return False
@@ -179,6 +179,152 @@ def shortcode_to_media_id(shortcode: str) -> str:
     for char in shortcode:
         pk = pk * 64 + alphabet.index(char)
     return str(pk)
+
+def decode_dash_manifest(raw_manifest: str) -> str:
+    """Safely decodes raw DASH manifest strings from JSON or HTML escapes into valid XML."""
+    if not raw_manifest or not isinstance(raw_manifest, str):
+        return ""
+    # 1. json.loads with strict=False
+    try:
+        return json.loads(f'"{raw_manifest}"', strict=False)
+    except Exception:
+        pass
+    # 2. Unicode escape decoding
+    try:
+        return raw_manifest.encode('utf-8').decode('unicode_escape')
+    except Exception:
+        pass
+    # 3. Direct unescaping of JSON & XML character escapes
+    cleaned = (
+        raw_manifest.replace(r'\"', '"')
+        .replace(r'\/', '/')
+        .replace(r'\n', '\n')
+        .replace(r'\r', '\r')
+        .replace(r'\t', '\t')
+        .replace(r'\u0026', '&')
+        .replace('&quot;', '"')
+        .replace('&amp;', '&')
+        .replace('&lt;', '<')
+        .replace('&gt;', '>')
+    )
+    return cleaned
+
+def parse_dash_manifest_streams(manifest_xml: str) -> tuple:
+    """
+    Parses audio and video representations directly from an MPD XML string.
+    Returns (audio_formats, video_formats).
+    """
+    audio_formats = []
+    video_formats = []
+    if not manifest_xml or not isinstance(manifest_xml, str):
+        return audio_formats, video_formats
+
+    try:
+        xml_clean = manifest_xml.strip().strip('"').strip("'")
+        if not xml_clean.startswith('<') and '<MPD' in xml_clean:
+            xml_clean = xml_clean[xml_clean.index('<MPD'):]
+
+        root = ET.fromstring(xml_clean)
+        for rep in root.iter():
+            if not rep.tag.endswith('Representation'):
+                continue
+            rep_id = rep.attrib.get('id', '')
+            mime = (rep.attrib.get('mimeType') or '').lower()
+            codecs = (rep.attrib.get('codecs') or '').lower()
+            w = int(rep.attrib.get('width', 0) or 0)
+            h = int(rep.attrib.get('height', 0) or 0)
+            bw = int(rep.attrib.get('bandwidth', 0) or 0)
+
+            stream_url = None
+            for b_elem in rep.iter():
+                if b_elem.tag.endswith('BaseURL') and b_elem.text:
+                    stream_url = b_elem.text.strip()
+                    break
+
+            if not stream_url or not stream_url.startswith('http'):
+                continue
+
+            is_audio = (
+                'audio' in mime
+                or rep_id.endswith('a')
+                or 'mp4a' in codecs
+                or 'aac' in codecs
+                or (w == 0 and h == 0 and 'video' not in mime and not rep_id.endswith('v'))
+            )
+            is_video = (
+                'video' in mime
+                or rep_id.endswith('v')
+                or 'avc' in codecs
+                or 'vp09' in codecs
+                or 'hvc' in codecs
+                or (w > 0 or h > 0)
+            )
+
+            if is_audio and not is_video:
+                audio_formats.append({
+                    'format_id': f'dash-{rep_id}',
+                    'url': stream_url,
+                    'vcodec': 'none',
+                    'acodec': codecs or 'mp4a.40.5',
+                    'tbr': bw // 1000 if bw else 64,
+                    'abr': bw // 1000 if bw else 64,
+                    'ext': 'm4a',
+                    'format_note': 'DASH audio'
+                })
+            elif is_video:
+                video_formats.append({
+                    'format_id': f'dash-{rep_id}',
+                    'url': stream_url,
+                    'vcodec': codecs or 'h264',
+                    'acodec': 'none',
+                    'width': w or 1080,
+                    'height': h or 1920,
+                    'tbr': bw // 1000 if bw else 1500,
+                    'ext': 'mp4',
+                    'format_note': 'DASH video'
+                })
+    except Exception:
+        # Regex fallback if ET fails on namespace/formatting quirks
+        try:
+            rep_blocks = re.findall(r'<Representation[^>]+>(?:(?!</Representation>).)*?</Representation>', manifest_xml, re.DOTALL)
+            for block in rep_blocks:
+                rep_id_m = re.search(r'id=["\']([^"\']+)["\']', block)
+                rep_id = rep_id_m.group(1) if rep_id_m else ''
+                mime_m = re.search(r'mimeType=["\']([^"\']+)["\']', block)
+                mime = (mime_m.group(1) if mime_m else '').lower()
+                url_m = re.search(r'<BaseURL>([^<]+)</BaseURL>', block)
+                if not url_m:
+                    continue
+                url = url_m.group(1).strip().replace('&amp;', '&')
+                if not url.startswith('http'):
+                    continue
+                if 'audio' in mime or rep_id.endswith('a'):
+                    audio_formats.append({
+                        'format_id': f'dash-{rep_id}',
+                        'url': url,
+                        'vcodec': 'none',
+                        'acodec': 'mp4a.40.5',
+                        'tbr': 64,
+                        'abr': 64,
+                        'ext': 'm4a',
+                        'format_note': 'DASH audio'
+                    })
+                elif 'video' in mime or rep_id.endswith('v'):
+                    video_formats.append({
+                        'format_id': f'dash-{rep_id}',
+                        'url': url,
+                        'vcodec': 'h264',
+                        'acodec': 'none',
+                        'width': 1080,
+                        'height': 1920,
+                        'tbr': 1500,
+                        'ext': 'mp4',
+                        'format_note': 'DASH video'
+                    })
+        except Exception:
+            pass
+
+    return audio_formats, video_formats
 
 def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
     """
@@ -263,8 +409,21 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
     for base_url in ['https://i.instagram.com/api/v1', 'https://www.instagram.com/api/v1']:
         try:
             r = requests.get(f'{base_url}/media/{media_id}/info/', headers=headers, cookies=cookies, timeout=12)
+            if r.status_code in [401, 403]:
+                return {
+                    'success': False,
+                    'session_expired': True,
+                    'message': 'Instagram session expired or invalid. Please update your session.'
+                }
             if r.status_code == 200:
                 data = r.json()
+                msg = (data.get('message') or '').lower()
+                if msg in ['login_required', 'checkpoint_required'] or 'feedback_required' in msg:
+                    return {
+                        'success': False,
+                        'session_expired': True,
+                        'message': 'Instagram session expired or invalid. Please update your session.'
+                    }
                 items = data.get('items', [])
                 if not items:
                     continue
@@ -277,76 +436,36 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                 manifest = item.get('video_dash_manifest', '')
                 if manifest:
                     try:
-                        # 1. First attempt: yt-dlp's native, comprehensive MPD parser
-                        ydl_inst = yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True})
-                        ie = yt_dlp.extractor.common.InfoExtractor(ydl_inst)
-                        mpd_doc = ie._parse_xml(manifest, shortcode)
-                        dash_formats = ie._parse_mpd_formats(mpd_doc, mpd_id='dash')
-                        
-                        dash_a_list = [
-                            f for f in dash_formats
-                            if f.get('vcodec') == 'none'
-                            or 'audio' in (f.get('format_note') or '').lower()
-                            or f.get('ext') in ['m4a', 'aac']
-                            or (f.get('acodec') and f.get('acodec') != 'none')
-                        ]
-                        dash_v_list = [
-                            f for f in dash_formats
-                            if (f.get('height') or 0) > 0
-                            or 'video' in (f.get('format_note') or '').lower()
-                        ]
-                        
-                        if dash_v_list:
-                            dash_v_list.sort(key=lambda x: (x.get('height') or 0, x.get('tbr') or 0))
-                            hd_width = dash_v_list[-1].get('width') or 1080
-                            hd_height = dash_v_list[-1].get('height') or 1920
-                            video_hd = dash_v_list[-1].get('url')
-                            
-                        if dash_a_list:
-                            dash_a_list.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
-                            dash_audio_url = dash_a_list[-1].get('url')
+                        decoded_xml = decode_dash_manifest(manifest)
+                        a_streams, v_streams = parse_dash_manifest_streams(decoded_xml)
+                        if a_streams:
+                            a_streams.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
+                            dash_audio_url = a_streams[-1]['url']
+                        if v_streams:
+                            v_streams.sort(key=lambda x: (x.get('height') or 0, x.get('tbr') or 0))
+                            video_hd = v_streams[-1]['url']
+                            hd_width = v_streams[-1].get('width') or 1080
+                            hd_height = v_streams[-1].get('height') or 1920
                     except Exception:
                         pass
 
-                    # 2. Robust XML Fallback if yt-dlp parser did not find dash_audio_url
+                    # Fallback to yt-dlp MPD parser if not resolved
                     if not dash_audio_url or not video_hd:
                         try:
-                            root = ET.fromstring(manifest)
-                            dash_v = []
-                            dash_a = []
-                            for rep in root.iter():
-                                if not rep.tag.endswith('Representation'):
-                                    continue
-                                rep_id = rep.attrib.get('id', '')
-                                mime = rep.attrib.get('mimeType', '')
-                                w = int(rep.attrib.get('width', 0) or 0)
-                                h = int(rep.attrib.get('height', 0) or 0)
-                                bw = int(rep.attrib.get('bandwidth', 0) or 0)
-                                for b_elem in rep.iter():
-                                    if b_elem.tag.endswith('BaseURL') and b_elem.text:
-                                        u = b_elem.text.strip()
-                                        is_audio = (
-                                            (w == 0 and h == 0)
-                                            or 'audio' in mime.lower()
-                                            or rep_id.endswith('a')
-                                            or 'audio' in u.lower()
-                                            or 'heaac' in u.lower()
-                                            or 'a.mp4' in u.lower()
-                                            or '.m4a' in u.lower()
-                                        )
-                                        if is_audio:
-                                            dash_a.append((bw, u))
-                                        else:
-                                            dash_v.append((w, h, u))
-                                        break
-                            if dash_v and not video_hd:
-                                dash_v.sort(key=lambda x: (x[1], x[0]))
-                                hd_width = dash_v[-1][0] or 1080
-                                hd_height = dash_v[-1][1] or 1920
-                                video_hd = dash_v[-1][2]
+                            ydl_inst = yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True})
+                            ie = yt_dlp.extractor.common.InfoExtractor(ydl_inst)
+                            mpd_doc = ie._parse_xml(manifest, shortcode)
+                            dash_formats = ie._parse_mpd_formats(mpd_doc, mpd_id='dash')
+                            dash_a = [f for f in dash_formats if f.get('vcodec') == 'none' or 'audio' in (f.get('format_note') or '').lower() or (f.get('acodec') and f.get('acodec') != 'none')]
+                            dash_v = [f for f in dash_formats if (f.get('height') or 0) > 0 or 'video' in (f.get('format_note') or '').lower()]
                             if dash_a and not dash_audio_url:
-                                dash_a.sort(key=lambda x: x[0])
-                                dash_audio_url = dash_a[-1][1]
+                                dash_a.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
+                                dash_audio_url = dash_a[-1]['url']
+                            if dash_v and not video_hd:
+                                dash_v.sort(key=lambda x: (x.get('height') or 0, x.get('tbr') or 0))
+                                video_hd = dash_v[-1]['url']
+                                hd_width = dash_v[-1].get('width') or 1080
+                                hd_height = dash_v[-1].get('height') or 1920
                         except Exception:
                             pass
 
@@ -554,13 +673,25 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 )
             ]
 
+            audio_start_offset = 0.0
             # If yt-dlp did not extract dedicated audio, fallback to direct MPD XML extraction from HTML
             if not audio_formats:
                 try:
                     html_text = ""
+                    c_cookies = {}
+                    if cookie_try and is_valid_instagram_cookie(cookie_try):
+                        for part in cookie_try.split(';'):
+                            if '=' in part:
+                                ck, cv = part.strip().split('=', 1)
+                                c_cookies[ck.strip()] = cv.strip()
                     if curl_requests:
                         try:
-                            r_curl = curl_requests.get(normalized_url, impersonate="chrome", timeout=12)
+                            r_curl = curl_requests.get(
+                                normalized_url,
+                                impersonate="chrome",
+                                cookies=c_cookies if c_cookies else None,
+                                timeout=15
+                            )
                             if r_curl.status_code == 200 and len(r_curl.text) > 1000:
                                 html_text = r_curl.text
                         except Exception:
@@ -578,29 +709,12 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                         dash_pattern = re.compile(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"')
                         for manifest_raw in dash_pattern.findall(html_text):
                             try:
-                                xml_content = json.loads(f'"{manifest_raw}"')
-                                root = ET.fromstring(xml_content)
-                                for rep in root.iter():
-                                    if rep.tag.endswith('Representation'):
-                                        rep_id = rep.attrib.get('id', '')
-                                        mime = rep.attrib.get('mimeType', '')
-                                        w = int(rep.attrib.get('width', 0) or 0)
-                                        h = int(rep.attrib.get('height', 0) or 0)
-                                        bw = int(rep.attrib.get('bandwidth', 0) or 0)
-                                        if (w == 0 and h == 0) or 'audio' in mime.lower() or rep_id.endswith('a'):
-                                            for b_elem in rep.iter():
-                                                if b_elem.tag.endswith('BaseURL') and b_elem.text:
-                                                    dash_a_url = b_elem.text.strip()
-                                                    audio_formats.append({
-                                                        'format_id': f'dash-{rep_id}',
-                                                        'url': dash_a_url,
-                                                        'vcodec': 'none',
-                                                        'acodec': 'mp4a.40.5',
-                                                        'tbr': bw // 1000 if bw else 64,
-                                                        'ext': 'm4a',
-                                                        'format_note': 'DASH audio'
-                                                    })
-                                                    break
+                                xml_content = decode_dash_manifest(manifest_raw)
+                                a_streams, v_streams = parse_dash_manifest_streams(xml_content)
+                                if a_streams:
+                                    audio_formats.extend(a_streams)
+                                if v_streams and not dash_video_formats:
+                                    dash_video_formats.extend(v_streams)
                             except Exception:
                                 pass
 
@@ -616,9 +730,15 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                                         'vcodec': 'none',
                                         'acodec': 'mp4a.40.5',
                                         'tbr': 128,
+                                        'abr': 128,
                                         'ext': 'm4a',
                                         'format_note': 'Direct Audio Track'
                                     })
+
+                        # 3. Auto-detect music start offset if present
+                        start_ms_match = re.search(r'"audio_asset_start_time_in_ms":\s*(\d+)', html_text)
+                        if start_ms_match and int(start_ms_match.group(1)) > 0:
+                            audio_start_offset = round(float(start_ms_match.group(1)) / 1000.0, 3)
                 except Exception:
                     pass
 
@@ -737,7 +857,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 "thumbnail": thumbnail,
                 "duration": duration,
                 "duration_seconds": max(1.0, round(raw_duration, 1)),
-                "audio_start_offset": 0.0,
+                "audio_start_offset": audio_start_offset,
                 "format": "MP4 (H.264)",
                 "resolution": resolution,
                 "size": size,
@@ -780,7 +900,13 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
         return first_pass_res
 
     err_text = str(last_error) if last_error else "Unknown error"
-    if "jsondecodeerror" in err_text.lower() or "expecting value in ''" in err_text.lower() or "empty media response" in err_text.lower():
+    if effective_cookie and any(term in err_text.lower() for term in ["login", "checkpoint", "unauthorized", "expecting value in ''"]):
+        return {
+            "success": False,
+            "session_expired": True,
+            "message": "Instagram session expired or invalid. Please update your session."
+        }
+    elif "jsondecodeerror" in err_text.lower() or "expecting value in ''" in err_text.lower() or "empty media response" in err_text.lower():
         msg = "Instagram temporarily restricted access for this post on unauthenticated requests. Please add an Instagram session cookie in Settings to download."
     elif "login" in err_text.lower() or "private" in err_text.lower():
         msg = "This Instagram video is restricted or from a private account. Please add your session cookie in Settings to download."
@@ -806,15 +932,22 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
     if not effective_cookie and os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
         try:
             with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
-                effective_cookie = f.read().strip()
+                content = f.read().strip()
+                if is_valid_instagram_cookie(content):
+                    effective_cookie = content
         except Exception:
             pass
+
+    if effective_cookie and not is_valid_instagram_cookie(effective_cookie):
+        effective_cookie = None
 
     # 1. First, check direct authenticated API if cookies are available (retrieves HD profile pic, caption, etc.)
     direct_res = None
     if effective_cookie and len(effective_cookie.strip()) > 10:
         try:
             direct_res = extract_via_direct_api(normalized_url, effective_cookie)
+            if direct_res and direct_res.get('session_expired'):
+                return direct_res
         except Exception as e:
             print(f"Direct API extraction attempt skipped: {e}")
 
@@ -827,6 +960,8 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
     # yt-dlp extracts the web DASH manifest which contains the complete rendered master audio stream
     # with the creator's speaking voice + synchronized BGM!
     yt_res = extract_via_ytdlp(normalized_url, effective_cookie)
+    if yt_res and yt_res.get('session_expired'):
+        return yt_res
     if yt_res and yt_res.get('success') and yt_res.get('has_audio'):
         # If direct_res had authentic metadata (HD avatar, real username, exact duration), attach to yt_res
         if direct_res and direct_res.get('success'):

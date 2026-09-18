@@ -34,7 +34,7 @@ ensure_ffmpeg()
 app = FastAPI(
     title="ClipOwn API",
     description="Modern Instagram Video & Reel Downloader API",
-    version="1.1.5"
+    version="1.1.6"
 )
 
 # Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
@@ -98,18 +98,17 @@ async def read_root():
 @app.get("/api/fetch-info")
 async def fetch_info(
     request: Request,
-    url: str = Query(..., description="Instagram Reel, Video, or Post URL"),
-    cookie: str = Query(None, description="Optional Instagram session cookie")
+    url: str = Query(..., description="Instagram Reel, Video, or Post URL")
 ):
     """
     Fetch media information and available download streams for the given Instagram URL.
-    Supports client-provided cookies for persistent authentication across container restarts.
+    Supports client-provided cookies via X-IG-Cookie request header for persistent authentication across container restarts.
     """
     global ACTIVE_COOKIE
     clean_url = url.strip()
     
-    # Check client cookie or header or ACTIVE_COOKIE
-    req_cookie = (cookie if isinstance(cookie, str) else None) or request.headers.get("X-IG-Cookie") or ACTIVE_COOKIE
+    # Check client cookie via X-IG-Cookie header, or fallback to server ACTIVE_COOKIE
+    req_cookie = request.headers.get("X-IG-Cookie") or ACTIVE_COOKIE
     if req_cookie and isinstance(req_cookie, str) and is_valid_instagram_cookie(req_cookie):
         cookie_clean = req_cookie.strip()
         if not ACTIVE_COOKIE or ACTIVE_COOKIE != cookie_clean:
@@ -136,6 +135,17 @@ async def fetch_info(
 
     # Call extractor
     result = extract_instagram_media(clean_url, cookie_string=req_cookie or ACTIVE_COOKIE)
+
+    # If the session was rejected or expired by Instagram, immediately clean up active credentials
+    if result.get("session_expired"):
+        ACTIVE_COOKIE = ""
+        if os.path.exists(COOKIE_FILE_PATH):
+            try:
+                os.remove(COOKIE_FILE_PATH)
+            except OSError:
+                pass
+        return JSONResponse(status_code=401, content=result)
+
     return JSONResponse(content=result)
 
 @app.api_route("/api/download", methods=["GET", "HEAD"])
@@ -463,6 +473,7 @@ async def trim_download_media(
 async def get_cookie_status():
     """
     Returns whether an authenticated Instagram session cookie is active.
+    Masks credentials to preserve privacy and security.
     """
     has_cookie = False
     if ACTIVE_COOKIE and is_valid_instagram_cookie(ACTIVE_COOKIE):
@@ -473,7 +484,10 @@ async def get_cookie_status():
                 has_cookie = is_valid_instagram_cookie(f.read())
         except Exception:
             pass
-    return {"has_cookie": has_cookie}
+    return {
+        "has_cookie": has_cookie,
+        "masked": "••••••••••••••••••••" if has_cookie else ""
+    }
 
 @app.post("/api/settings/cookie")
 async def save_cookie(payload: CookiePayload):
@@ -511,7 +525,7 @@ async def save_cookie(payload: CookiePayload):
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.4"}
+    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.6"}
 
 @app.get("/api/proxy-image")
 async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
