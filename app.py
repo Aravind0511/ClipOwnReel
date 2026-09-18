@@ -618,6 +618,22 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
             curl_diag['has_manifest'] = 'video_dash_manifest' in r_c.text
             matches = re.findall(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"', r_c.text)
             curl_diag['manifests_found'] = len(matches)
+            if matches:
+                from extractor import decode_dash_manifest, parse_dash_manifest_streams
+                raw_xml = decode_dash_manifest(matches[0])
+                curl_diag['xml_len'] = len(raw_xml)
+                curl_diag['has_audio_in_xml'] = 'audio' in raw_xml.lower() or 'mp4a' in raw_xml.lower()
+                a_s, v_s = parse_dash_manifest_streams(raw_xml)
+                curl_diag['audio_streams_found'] = len(a_s)
+                curl_diag['video_streams_found'] = len(v_s)
+                if a_s:
+                    curl_diag['first_audio_url'] = a_s[0]['url'][:75]
+                rep_ids = re.findall(r'id=["\']([^"\']+)["\']', raw_xml)
+                curl_diag['rep_ids'] = rep_ids[:15]
+            music_urls = re.findall(r'"(?:progressive_download_url|fast_start_progressive_download_url)":\s*"([^"]+)"', r_c.text)
+            curl_diag['music_urls_found'] = len(music_urls)
+            m78_matches = re.findall(r'https://[^\s"\']+/m78/[^\s"\']+', r_c.text)
+            curl_diag['m78_matches'] = len(m78_matches)
         except Exception as c_err:
             curl_diag['request_error'] = str(c_err)
     except ImportError:
