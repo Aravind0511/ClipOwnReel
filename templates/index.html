@@ -425,6 +425,29 @@
                             <div id="carouselItemsGrid" class="carousel-items-grid">
                                 <!-- Dynamically rendered carousel cards -->
                             </div>
+
+                            <!-- Carousel Background Audio / Music Track Section -->
+                            <div id="carouselAudioSection" class="carousel-audio-section hidden">
+                                <div class="carousel-audio-info">
+                                    <div class="carousel-audio-badge">
+                                        <i data-lucide="music"></i>
+                                    </div>
+                                    <div class="carousel-audio-meta">
+                                        <div class="carousel-audio-tag">Audio Available</div>
+                                        <span class="carousel-audio-title" id="carouselAudioTitle">Carousel Audio Track</span>
+                                        <span class="carousel-audio-subtitle" id="carouselAudioSubtitle">Original background audio / music track</span>
+                                    </div>
+                                </div>
+                                <div class="carousel-audio-actions">
+                                    <button type="button" id="btnCarouselAudioPreview" class="btn-carousel-audio-preview" title="Audition Carousel Audio">
+                                        <i data-lucide="play" id="carouselAudioPreviewIcon"></i> <span id="carouselAudioPreviewText">Preview</span>
+                                    </button>
+                                    <button type="button" id="btnCarouselAudioDownload" class="btn-carousel-audio-download" title="Download Audio MP3">
+                                        <i data-lucide="download"></i> Download Audio
+                                    </button>
+                                    <audio id="carouselAudioPlayer" preload="none" class="hidden"></audio>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -860,9 +883,44 @@
         </div>
     </div>
 
+    <!-- Full-Size Image Viewer (Lightbox Modal) -->
+    <div id="imageViewerModal" class="image-viewer-modal hidden" role="dialog" aria-modal="true" aria-label="Image Preview Lightbox">
+        <div class="image-viewer-backdrop" id="imageViewerBackdrop"></div>
+        <div class="image-viewer-container">
+            <!-- Header Controls -->
+            <div class="image-viewer-header">
+                <div class="image-viewer-counter" id="imageViewerCounter">1 of 1</div>
+                <div class="image-viewer-actions">
+                    <button type="button" id="btnImageViewerDownload" class="btn-viewer-action" title="Download This Image">
+                        <i data-lucide="download"></i> <span>Download</span>
+                    </button>
+                    <button type="button" id="closeImageViewerBtn" class="btn-viewer-action btn-viewer-close" title="Close Viewer (Esc)">
+                        <i data-lucide="x"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Main Stage -->
+            <div class="image-viewer-stage" id="imageViewerStage">
+                <button type="button" id="btnImageViewerPrev" class="viewer-nav-btn viewer-nav-prev" title="Previous Image (Left Arrow)">
+                    <i data-lucide="chevron-left"></i>
+                </button>
+                <div class="image-viewer-img-wrap" id="imageViewerImgWrap">
+                    <div class="viewer-loader hidden" id="imageViewerLoader">
+                        <i data-lucide="loader-2" class="spin"></i>
+                    </div>
+                    <img id="imageViewerImg" src="" alt="Full-size Instagram image" class="image-viewer-img">
+                </div>
+                <button type="button" id="btnImageViewerNext" class="viewer-nav-btn viewer-nav-next" title="Next Image (Right Arrow)">
+                    <i data-lucide="chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- JSZip for in-browser client bundling -->
     <script src="static/js/jszip.min.js"></script>
     <!-- Application Script -->
-    <script src="static/js/app.js?v=20260918-v1"></script>
+    <script src="static/js/app.js?v=20260919-v1"></script>
 </body>
 </html>

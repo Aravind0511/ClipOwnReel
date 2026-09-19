@@ -399,6 +399,148 @@ def create_media_item(
         "available": available,
     }
 
+def extract_audio_from_media_dict(item_dict: dict) -> dict:
+    """
+    Inspects an Instagram media dictionary (post, carousel, sub-item, or reel) to find any
+    accessible audio stream (music track, original audio, or DASH audio stream).
+    Returns dict:
+      has_audio: bool
+      download_url_audio: Optional[str]
+      separate_audio_url: Optional[str]
+      audio_title: str
+      audio_artist: str
+      audio_start_offset: float
+    """
+    if not isinstance(item_dict, dict):
+        return {
+            'has_audio': False,
+            'download_url_audio': None,
+            'separate_audio_url': None,
+            'audio_title': '',
+            'audio_artist': '',
+            'audio_start_offset': 0.0
+        }
+
+    audio_url = None
+    audio_title = ''
+    audio_artist = ''
+    audio_start_offset = 0.0
+
+    # 1. Check clips_metadata
+    clips_meta = item_dict.get('clips_metadata') or {}
+    if isinstance(clips_meta, dict):
+        music_info = clips_meta.get('music_info') or {}
+        if isinstance(music_info, dict):
+            asset_info = music_info.get('music_asset_info') or {}
+            consumption = music_info.get('music_consumption_info') or {}
+            if isinstance(asset_info, dict):
+                audio_url = asset_info.get('fast_start_progressive_download_url') or asset_info.get('progressive_download_url')
+                audio_title = asset_info.get('title') or ''
+                audio_artist = asset_info.get('display_artist') or asset_info.get('artist_name') or ''
+                start_ms = consumption.get('audio_asset_start_time_in_ms') or asset_info.get('audio_asset_start_time_in_ms')
+                if start_ms is not None:
+                    try:
+                        audio_start_offset = float(start_ms) / 1000.0
+                    except (ValueError, TypeError):
+                        pass
+
+        if not audio_url:
+            orig_sound = clips_meta.get('original_sound_info') or {}
+            if isinstance(orig_sound, dict):
+                audio_url = orig_sound.get('fast_start_progressive_download_url') or orig_sound.get('progressive_download_url')
+                audio_title = orig_sound.get('original_audio_title') or ''
+                audio_artist = (orig_sound.get('ig_artist') or {}).get('username') or ''
+                start_ms = orig_sound.get('audio_asset_start_time_in_ms') or orig_sound.get('start_time_in_ms')
+                if start_ms is not None:
+                    try:
+                        audio_start_offset = float(start_ms) / 1000.0
+                    except (ValueError, TypeError):
+                        pass
+
+    # 2. Check music_metadata
+    if not audio_url:
+        music_meta = item_dict.get('music_metadata') or {}
+        if isinstance(music_meta, dict):
+            music_info = music_meta.get('music_info') or {}
+            if isinstance(music_info, dict):
+                asset_info = music_info.get('music_asset_info') or {}
+                consumption = music_info.get('music_consumption_info') or {}
+                if isinstance(asset_info, dict):
+                    audio_url = asset_info.get('fast_start_progressive_download_url') or asset_info.get('progressive_download_url')
+                    if not audio_title:
+                        audio_title = asset_info.get('title') or ''
+                    if not audio_artist:
+                        audio_artist = asset_info.get('display_artist') or asset_info.get('artist_name') or ''
+                    start_ms = consumption.get('audio_asset_start_time_in_ms') or asset_info.get('audio_asset_start_time_in_ms')
+                    if start_ms is not None and audio_start_offset == 0.0:
+                        try:
+                            audio_start_offset = float(start_ms) / 1000.0
+                        except (ValueError, TypeError):
+                            pass
+            if not audio_url:
+                orig_sound = music_meta.get('original_sound_info') or {}
+                if isinstance(orig_sound, dict):
+                    audio_url = orig_sound.get('fast_start_progressive_download_url') or orig_sound.get('progressive_download_url')
+                    if not audio_title:
+                        audio_title = orig_sound.get('original_audio_title') or ''
+                    if not audio_artist:
+                        audio_artist = (orig_sound.get('ig_artist') or {}).get('username') or ''
+
+    # 3. Check audio_versions
+    if not audio_url:
+        audio_versions = item_dict.get('audio_versions') or []
+        if isinstance(audio_versions, list) and audio_versions:
+            for av in audio_versions:
+                if isinstance(av, dict) and av.get('url'):
+                    audio_url = av['url']
+                    break
+
+    # 4. Check video_dash_manifest
+    if not audio_url:
+        manifest = item_dict.get('video_dash_manifest') or ''
+        if manifest:
+            try:
+                xml_c = decode_dash_manifest(manifest)
+                a_streams, _ = parse_dash_manifest_streams(xml_c)
+                if a_streams:
+                    a_streams.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
+                    audio_url = a_streams[-1]['url']
+            except Exception:
+                pass
+
+    # 5. Check carousel_media sub-items if this is a carousel
+    if not audio_url:
+        cm = item_dict.get('carousel_media') or []
+        if isinstance(cm, list):
+            for sub in cm:
+                sub_audio = extract_audio_from_media_dict(sub)
+                if sub_audio.get('has_audio') and sub_audio.get('download_url_audio'):
+                    audio_url = sub_audio['download_url_audio']
+                    if not audio_title:
+                        audio_title = sub_audio.get('audio_title', '')
+                    if not audio_artist:
+                        audio_artist = sub_audio.get('audio_artist', '')
+                    if audio_start_offset == 0.0:
+                        audio_start_offset = sub_audio.get('audio_start_offset', 0.0)
+                    break
+
+    clean_title = ""
+    if audio_title and audio_artist:
+        clean_title = f"{audio_title} • {audio_artist}"
+    elif audio_title:
+        clean_title = audio_title
+    elif audio_artist:
+        clean_title = audio_artist
+
+    return {
+        'has_audio': bool(audio_url),
+        'download_url_audio': audio_url if audio_url else None,
+        'separate_audio_url': audio_url if audio_url else None,
+        'audio_title': clean_title or ('Audio Track' if audio_url else ''),
+        'audio_artist': audio_artist,
+        'audio_start_offset': audio_start_offset
+    }
+
 def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") -> dict:
     is_video = bool(item.get('video_versions')) or item.get('media_type') == 2
     if is_video:
@@ -413,6 +555,7 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
         dur_str = format_duration(raw_dur)
 
         dash_audio_url = None
+        audio_offset = 0.0
         manifest = item.get('video_dash_manifest', '')
         if manifest:
             try:
@@ -423,6 +566,12 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
                     dash_audio_url = a_streams[-1]['url']
             except Exception:
                 pass
+
+        if not dash_audio_url:
+            sub_a = extract_audio_from_media_dict(item)
+            if sub_a.get('has_audio') and sub_a.get('download_url_audio'):
+                dash_audio_url = sub_a['download_url_audio']
+                audio_offset = sub_a.get('audio_start_offset', 0.0)
 
         return create_media_item(
             index=index,
@@ -437,6 +586,7 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
             has_audio=bool(dash_audio_url),
             download_url_audio=dash_audio_url,
             separate_audio_url=dash_audio_url,
+            audio_start_offset=audio_offset,
             download_url_sd=video_sd,
             available=bool(video_hd)
         )
@@ -613,6 +763,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                 if cm or item.get('media_type') == 8:
                     sub_items = cm or []
                     items_list = [parse_product_media_dict(sub, index=i+1, shortcode=shortcode) for i, sub in enumerate(sub_items)]
+                    carousel_audio = extract_audio_from_media_dict(item)
                     res = {
                         'success': True,
                         'is_mock': False,
@@ -627,7 +778,12 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                         'items': items_list,
                         'carousel_items': items_list,
                         'direct_link': f'https://www.instagram.com/{media_type}/{shortcode}/',
-                        'source': 'instagram_direct_api'
+                        'source': 'instagram_direct_api',
+                        'has_audio': carousel_audio['has_audio'],
+                        'download_url_audio': carousel_audio['download_url_audio'],
+                        'separate_audio_url': carousel_audio['separate_audio_url'],
+                        'audio_title': carousel_audio['audio_title'],
+                        'audio_start_offset': carousel_audio['audio_start_offset']
                     }
                     register_media_meta(shortcode, res)
                     return res
@@ -639,6 +795,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                     best_img = cands_sorted[0].get('url') if cands_sorted else thumbnail
                     w = cands_sorted[0].get('width', 1080) if cands_sorted else 1080
                     h = cands_sorted[0].get('height', 1080) if cands_sorted else 1080
+                    img_audio = extract_audio_from_media_dict(item)
                     res = {
                         'success': True,
                         'is_mock': False,
@@ -655,7 +812,11 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                         'format': 'JPG (Original Quality)',
                         'resolution': f'{w} x {h}',
                         'size': '~ 2.5 MB',
-                        'has_audio': False,
+                        'has_audio': img_audio['has_audio'],
+                        'download_url_audio': img_audio['download_url_audio'],
+                        'separate_audio_url': img_audio['separate_audio_url'],
+                        'audio_title': img_audio['audio_title'],
+                        'audio_start_offset': img_audio['audio_start_offset'],
                         'duration': 'N/A',
                         'duration_seconds': 0.0,
                         'direct_link': f'https://www.instagram.com/{media_type}/{shortcode}/',
@@ -925,6 +1086,11 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                                 ))
                         title = info.get('title') or f"Instagram Carousel [{shortcode}]"
                         author = info.get('channel') or info.get('uploader') or 'instagram_user'
+                        carousel_audio = None
+                        for it in items_list:
+                            if it.get('has_audio') and it.get('download_url_audio'):
+                                carousel_audio = it['download_url_audio']
+                                break
                         res = {
                             "success": True,
                             "is_mock": False,
@@ -937,8 +1103,14 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                             "total_items": len(items_list),
                             "available_items": len([x for x in items_list if x.get('available')]),
                             "items": items_list,
+                            "carousel_items": items_list,
                             "direct_link": normalized_url,
-                            "source": "instagram_ytdlp"
+                            "source": "instagram_ytdlp",
+                            "has_audio": bool(carousel_audio),
+                            "download_url_audio": carousel_audio,
+                            "separate_audio_url": carousel_audio,
+                            "audio_title": "Carousel Audio" if carousel_audio else "",
+                            "audio_start_offset": 0.0
                         }
                         register_media_meta(shortcode, res)
                         return res
@@ -1239,6 +1411,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 cm = prod.get('carousel_media')
                 if cm or prod.get('media_type') == 8:
                     items_list = [parse_product_media_dict(sub, index=i+1, shortcode=shortcode) for i, sub in enumerate(cm or [])]
+                    carousel_audio = extract_audio_from_media_dict(prod)
                     res = {
                         "success": True,
                         "is_mock": False,
@@ -1253,7 +1426,12 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                         "items": items_list,
                         "carousel_items": items_list,
                         "direct_link": normalized_url,
-                        "source": "instagram_polaris_web"
+                        "source": "instagram_polaris_web",
+                        "has_audio": carousel_audio['has_audio'],
+                        "download_url_audio": carousel_audio['download_url_audio'],
+                        "separate_audio_url": carousel_audio['separate_audio_url'],
+                        "audio_title": carousel_audio['audio_title'],
+                        "audio_start_offset": carousel_audio['audio_start_offset']
                     }
                     register_media_meta(shortcode, res)
                     return res
@@ -1263,6 +1441,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                     best_img = cands_sorted[0].get('url') if cands_sorted else ''
                     w = cands_sorted[0].get('width', 1080) if cands_sorted else 1080
                     h = cands_sorted[0].get('height', 1080) if cands_sorted else 1080
+                    img_audio = extract_audio_from_media_dict(prod)
                     res = {
                         "success": True,
                         "is_mock": False,
@@ -1279,7 +1458,11 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                         "format": "JPG (Original Quality)",
                         "resolution": f"{w} x {h}",
                         "size": "~ 2.5 MB",
-                        "has_audio": False,
+                        "has_audio": img_audio['has_audio'],
+                        "download_url_audio": img_audio['download_url_audio'],
+                        "separate_audio_url": img_audio['separate_audio_url'],
+                        "audio_title": img_audio['audio_title'],
+                        "audio_start_offset": img_audio['audio_start_offset'],
                         "duration": "N/A",
                         "duration_seconds": 0.0,
                         "direct_link": normalized_url,

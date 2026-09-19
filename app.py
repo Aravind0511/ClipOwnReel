@@ -38,7 +38,7 @@ ensure_ffmpeg()
 app = FastAPI(
     title="ClipOwn API",
     description="Modern Instagram Video & Reel Downloader API",
-    version="1.1.8"
+    version="1.1.9"
 )
 
 # Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
@@ -567,16 +567,36 @@ async def download_carousel_zip(
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_f:
         for idx, item in enumerate(payload.items):
             safe_fn = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', item.filename.strip())
+            is_audio = item.media_type.lower() == "audio" or safe_fn.lower().endswith(('.mp3', '.m4a', '.aac'))
             is_image = item.media_type.lower() == "image" or safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))
             
             # Ensure correct extension
-            if is_image and not safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
-                safe_fn += f"_{idx+1:02d}.jpg"
-            elif not is_image and not safe_fn.lower().endswith(('.mp4', '.m4a')):
+            if is_audio:
+                if not safe_fn.lower().endswith(('.mp3', '.m4a')):
+                    safe_fn += ".mp3"
+            elif is_image:
+                if not safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
+                    safe_fn += f"_{idx+1:02d}.jpg"
+            elif not safe_fn.lower().endswith(('.mp4', '.m4a')):
                 safe_fn += f"_{idx+1:02d}.mp4"
 
-            # 1. Video with separate audio track
-            if not is_image and item.audio_url and item.audio_url.lower() not in ["none", "null", "undefined", item.url.lower()]:
+            # 1. Standalone Audio track
+            if is_audio:
+                try:
+                    mp3_path = extract_mp3_audio(item.url, start_time=item.audio_start or 0.0, duration=item.duration)
+                    if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 500:
+                        zip_f.write(mp3_path, arcname=safe_fn)
+                        added_files += 1
+                        try:
+                            os.remove(mp3_path)
+                        except OSError:
+                            pass
+                        continue
+                except Exception as e:
+                    print(f"Zip audio extraction failed for {safe_fn}: {e}, falling back to stream")
+
+            # 2. Video with separate audio track
+            if not is_audio and not is_image and item.audio_url and item.audio_url.lower() not in ["none", "null", "undefined", item.url.lower()]:
                 try:
                     muxed = mux_video_audio(item.url, item.audio_url, audio_start=item.audio_start or 0.0, duration=item.duration)
                     if os.path.exists(muxed) and os.path.getsize(muxed) > 1000:
@@ -590,7 +610,7 @@ async def download_carousel_zip(
                 except Exception as e:
                     print(f"Zip mux failed for {safe_fn}: {e}, falling back to stream")
 
-            # 2. Direct fetch stream (image or progressive video)
+            # 3. Direct fetch stream (image, audio, or progressive video)
             try:
                 headers = {
                     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -630,7 +650,7 @@ async def download_carousel_zip(
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.8"}
+    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.1.9"}
 
 @app.get("/api/proxy-image")
 async def proxy_image(url: str = Query(..., description="Image URL to proxy")):

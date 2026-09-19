@@ -3460,4 +3460,387 @@ input {
     }
 }
 
+/* ==========================================================================
+   Carousel Audio Section & Lightbox Image Viewer
+   ========================================================================== */
+
+/* Carousel Background Audio Card */
+.carousel-audio-section {
+    margin-top: 18px;
+    background: linear-gradient(135deg, rgba(121, 40, 202, 0.12), rgba(225, 48, 108, 0.12));
+    border: 1px solid rgba(225, 48, 108, 0.28);
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(10px);
+    transition: all var(--transition-fast);
+}
+
+.carousel-audio-section:hover {
+    border-color: rgba(225, 48, 108, 0.45);
+    box-shadow: 0 6px 24px -2px rgba(225, 48, 108, 0.2);
+}
+
+.carousel-audio-info {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.carousel-audio-badge {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--ig-gradient);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(225, 48, 108, 0.35);
+}
+
+.carousel-audio-badge svg {
+    width: 20px;
+    height: 20px;
+}
+
+.carousel-audio-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.carousel-audio-tag {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #f472b6;
+    margin-bottom: 2px;
+}
+
+.carousel-audio-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.carousel-audio-subtitle {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+.carousel-audio-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.btn-carousel-audio-preview {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.btn-carousel-audio-preview:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #fff;
+}
+
+.btn-carousel-audio-preview.is-playing {
+    background: rgba(225, 48, 108, 0.25);
+    border-color: #e1306c;
+    color: #fff;
+}
+
+.btn-carousel-audio-preview svg {
+    width: 15px;
+    height: 15px;
+}
+
+.btn-carousel-audio-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, #7928ca 0%, #e1306c 100%);
+    border: none;
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    box-shadow: 0 4px 14px rgba(225, 48, 108, 0.35);
+}
+
+.btn-carousel-audio-download:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(225, 48, 108, 0.5);
+    filter: brightness(1.08);
+}
+
+.btn-carousel-audio-download svg {
+    width: 15px;
+    height: 15px;
+}
+
+@media (max-width: 640px) {
+    .carousel-audio-section {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+    .carousel-audio-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .btn-carousel-audio-preview,
+    .btn-carousel-audio-download {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* Full-Size Image Viewer Lightbox Modal */
+.image-viewer-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: viewerFadeIn 0.2s ease-out forwards;
+}
+
+.image-viewer-modal.hidden {
+    display: none !important;
+}
+
+@keyframes viewerFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.image-viewer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    cursor: zoom-out;
+}
+
+.image-viewer-container {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+}
+
+.image-viewer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    pointer-events: auto;
+}
+
+.image-viewer-counter {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(8px);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 0.3px;
+}
+
+.image-viewer-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.btn-viewer-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #fff;
+    padding: 7px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: all var(--transition-fast);
+}
+
+.btn-viewer-action:hover {
+    background: var(--ig-gradient);
+    border-color: transparent;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 16px rgba(225, 48, 108, 0.4);
+}
+
+.btn-viewer-action svg {
+    width: 15px;
+    height: 15px;
+}
+
+.btn-viewer-close {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-viewer-close:hover {
+    background: rgba(239, 68, 68, 0.85);
+    border-color: transparent;
+}
+
+.image-viewer-stage {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px 20px 20px;
+    overflow: hidden;
+    pointer-events: auto;
+    touch-action: pan-y;
+}
+
+.image-viewer-img-wrap {
+    position: relative;
+    max-width: 90vw;
+    max-height: 84vh;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.image-viewer-img {
+    max-width: 100%;
+    max-height: 84vh;
+    object-fit: contain;
+    border-radius: 8px;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.9);
+    user-select: none;
+    -webkit-user-drag: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.image-viewer-img.loading {
+    opacity: 0.4;
+}
+
+.viewer-loader {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    z-index: 5;
+}
+
+.viewer-loader svg {
+    width: 32px;
+    height: 32px;
+}
+
+.viewer-nav-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition: all var(--transition-fast);
+    z-index: 10;
+    flex-shrink: 0;
+}
+
+.viewer-nav-btn:hover {
+    background: var(--ig-gradient);
+    border-color: transparent;
+    transform: scale(1.1);
+    box-shadow: 0 0 20px rgba(225, 48, 108, 0.5);
+}
+
+.viewer-nav-btn svg {
+    width: 24px;
+    height: 24px;
+}
+
+.viewer-nav-btn.hidden {
+    display: none !important;
+}
+
+@media (max-width: 640px) {
+    .image-viewer-header {
+        padding: 12px 16px;
+    }
+    .image-viewer-stage {
+        padding: 0 10px 10px 10px;
+    }
+    .image-viewer-img {
+        max-height: 80vh;
+    }
+    .viewer-nav-btn {
+        width: 40px;
+        height: 40px;
+        background: rgba(0, 0, 0, 0.8);
+    }
+    .viewer-nav-btn svg {
+        width: 20px;
+        height: 20px;
+    }
+}
+
 
