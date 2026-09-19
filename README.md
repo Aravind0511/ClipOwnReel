@@ -1,6 +1,6 @@
-# ClipOwn - Modern Instagram Video & Reel Downloader ⚡ (v1.0.0 Final Release)
+# ClipOwn - Modern Instagram Video & Reel Downloader ⚡ (v1.2.3 Release)
 
-A high-performance, modern web application designed to download Instagram Reels, Videos, and Posts in crystal-clear High Definition. Built with a sleek dark glassmorphism interface, real-time clipboard integration, server-accelerated video streaming, precision clip trimmer, and zero third-party ads.
+A high-performance, modern web application designed to download Instagram Reels, Videos, Carousels, and Posts in crystal-clear High Definition. Built with a sleek dark glassmorphism interface, real-time clipboard integration, server-accelerated video streaming, precision clip trimmer, and zero third-party ads.
 
 🌐 **Live Production Application**: [https://instagram-reels-downloader-project.onrender.com](https://instagram-reels-downloader-project.onrender.com)
 
@@ -11,6 +11,10 @@ A high-performance, modern web application designed to download Instagram Reels,
 - **Modern Glassmorphic UI**: Cosmic dark theme (`#090a11`), Instagram radial gradient glow, Lucide icons, and smooth micro-interactions.
 - **1-Click Clipboard Paste**: Instant URL insertion using the modern Web Clipboard API (`navigator.clipboard`).
 - **Creator Voice + BGM Preservation**: Prioritizes Instagram's master rendered audio stream so spoken voice and synchronized background music are fully preserved.
+- **Instagram Carousel Support**: Full multi-item detection, individual item selection, Select All / Deselect All, individual item downloads, and one-click bulk ZIP bundle generation.
+- **Carousel Audio Extraction**: Detects and extracts dedicated audio tracks from multi-image and video carousel posts with 1-click high-bitrate MP3 download.
+- **Full-Size Image Lightbox Viewer**: High-definition interactive image viewer modal with keyboard navigation (arrow keys, Escape) and smooth transitions.
+- **Single Image Post Downloads**: Instant high-resolution original JPG downloads for single photo posts.
 - **Precision Clip Trimmer**: Interactive dual-range slider with 0.5s precision, preset buttons (Full, First 15s, First 30s, Last 15s), live clip playback auditioning, and trimmed MP4/MP3 downloads.
 - **Full HD Video & Audio Muxing**: Automatic FFmpeg background muxing for 1080p/720p DASH video streams and high-bitrate (192kbps) MP3 extraction.
 - **Same-Origin Avatar Proxy**: Built-in `/api/proxy-image` route to load creator profile photos cleanly without CORS or referrer restrictions, backed by gradient SVG fallbacks.
@@ -26,13 +30,16 @@ A high-performance, modern web application designed to download Instagram Reels,
 ```
 ClipOwn/
 ├── app.py              # FastAPI server with media streaming & settings endpoints
-├── extractor.py        # Multi-engine media extractor (yt-dlp + fallback)
-├── requirements.txt    # Python dependencies (fastapi, uvicorn, yt-dlp, requests)
+├── extractor.py        # Multi-engine media extractor (yt-dlp + DASH manifest fallback)
+├── ffmpeg_utils.py     # FFmpeg/FFprobe stream muxing & audio conversion utilities
+├── trimmer.py          # Dual-range video/audio precision clip trimmer
+├── requirements.txt    # Python dependencies (fastapi, uvicorn, yt-dlp, curl-cffi, requests)
 ├── static/
 │   ├── css/
 │   │   └── styles.css  # Modern glassmorphism design tokens & responsive CSS
 │   └── js/
-│       └── app.js      # Client application logic, Clipboard API & UI states
+│       ├── app.js      # Client application logic, Clipboard API, Lightbox & UI states
+│       └── jszip.min.js# In-browser client-side ZIP packaging for carousel downloads
 ├── templates/
 │   └── index.html      # Semantic HTML5 single-page application
 └── README.md           # Project documentation

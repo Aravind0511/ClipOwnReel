@@ -1533,6 +1533,12 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
     Prioritizes full master audio stream extraction (speaking voice + mixed BGM)
     via web manifest, with authenticated direct API fallback for gated/private posts.
     """
+    if not url or "instagram.com" not in str(url).lower():
+        return {
+            "success": False,
+            "message": "Invalid Instagram URL. Only Instagram links are supported."
+        }
+
     normalized_url, shortcode = clean_instagram_url(url)
 
     effective_cookie = cookie_string
