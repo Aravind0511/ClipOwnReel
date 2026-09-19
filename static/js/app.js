@@ -1394,7 +1394,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!currentMedia) return;
             showToast('Initiating HD Image download...', 'success');
             const filename = `ClipOwn_Post_${currentMedia.shortcode || 'image'}.jpg`;
-            const imgSrc = currentMedia.image_url || currentMedia.thumbnail || currentMedia.direct_link;
+            const imgSrc = currentMedia.download_url_hd || currentMedia.image_url || currentMedia.url || currentMedia.thumbnail || currentMedia.direct_link;
             startProgressDownload({
                 url: getEndpointUrl(`/api/download?url=${encodeURIComponent(imgSrc)}&filename=${encodeURIComponent(filename)}&media_type=image`),
                 filename,
@@ -1737,6 +1737,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function resetResult() {
         hideDownloadProgress(true);
+        closeImageViewer();
+        if (carouselAudioPlayer) {
+            carouselAudioPlayer.pause();
+            carouselAudioPlayer.currentTime = 0;
+            carouselAudioPlayer.src = '';
+        }
+        if (btnCarouselAudioPreview) {
+            btnCarouselAudioPreview.classList.remove('is-playing');
+        }
+        if (carouselAudioPreviewIcon) {
+            carouselAudioPreviewIcon.setAttribute('data-lucide', 'play');
+        }
+        if (carouselAudioPreviewText) {
+            carouselAudioPreviewText.textContent = 'Preview';
+        }
+        if (carouselAudioSection) carouselAudioSection.classList.add('hidden');
         resultState.classList.add('hidden');
         videoUrlInput.value = '';
         toggleClearButton();

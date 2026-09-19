@@ -67,12 +67,19 @@ def download_stream_chunked(url: str, ext: str = "mp4") -> str:
     temp_dir = tempfile.gettempdir()
     temp_file = os.path.join(temp_dir, f"clipown_dl_{uuid.uuid4().hex[:10]}.{ext}")
     
-    with open(temp_file, "wb") as f:
-        for chunk in resp.iter_content(chunk_size=1024 * 128):
-            if chunk:
-                f.write(chunk)
-                
-    return temp_file
+    try:
+        with open(temp_file, "wb") as f:
+            for chunk in resp.iter_content(chunk_size=1024 * 128):
+                if chunk:
+                    f.write(chunk)
+        return temp_file
+    except Exception:
+        if os.path.exists(temp_file):
+            try:
+                os.remove(temp_file)
+            except OSError:
+                pass
+        raise
 
 class NoAudioStreamError(RuntimeError):
     """Raised when source media does not contain any audio stream to extract."""
@@ -113,9 +120,18 @@ def mux_video_audio(video_url: str, audio_url: str, audio_start: float = 0.0, du
     if duration and float(duration) > 0:
         cmd.extend(["-t", f"{float(duration):.3f}"])
     cmd.append(out_file)
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    if res.returncode == 0 and os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
-        return out_file
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+        if res.returncode == 0 and os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
+            return out_file
+    except Exception:
+        pass
+
+    if os.path.exists(out_file):
+        try:
+            os.remove(out_file)
+        except OSError:
+            pass
         
     # Fallback: Download both streams and mux locally
     temp_v = None
@@ -145,8 +161,13 @@ def mux_video_audio(video_url: str, audio_url: str, audio_start: float = 0.0, du
         if duration and float(duration) > 0:
             fallback_cmd.extend(["-t", f"{float(duration):.3f}"])
         fallback_cmd.append(out_file)
-        res_fb = subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res_fb = subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
         if res_fb.returncode != 0 or not os.path.exists(out_file) or os.path.getsize(out_file) == 0:
+            if os.path.exists(out_file):
+                try:
+                    os.remove(out_file)
+                except OSError:
+                    pass
             err = res_fb.stderr if res_fb.stderr else 'Mux error'
             raise RuntimeError(f"FFmpeg muxing failed: {err[-400:]}")
         return out_file
@@ -192,9 +213,18 @@ def extract_mp3_audio(source_url: str, start_time: float = 0.0, duration: float 
     if duration and float(duration) > 0:
         cmd.extend(["-t", f"{float(duration):.3f}"])
     cmd.append(out_file)
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    if res.returncode == 0 and os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
-        return out_file
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+        if res.returncode == 0 and os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
+            return out_file
+    except Exception:
+        pass
+
+    if os.path.exists(out_file):
+        try:
+            os.remove(out_file)
+        except OSError:
+            pass
 
     # Fallback: download source to temp file and extract MP3
     temp_src = None
@@ -217,8 +247,13 @@ def extract_mp3_audio(source_url: str, start_time: float = 0.0, duration: float 
         if duration and float(duration) > 0:
             fallback_cmd.extend(["-t", f"{float(duration):.3f}"])
         fallback_cmd.append(out_file)
-        res_fb = subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        res_fb = subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
         if res_fb.returncode != 0 or not os.path.exists(out_file) or os.path.getsize(out_file) == 0:
+            if os.path.exists(out_file):
+                try:
+                    os.remove(out_file)
+                except OSError:
+                    pass
             err = res_fb.stderr if res_fb.stderr else 'Extract error'
             if "does not contain any stream" in err.lower():
                 raise NoAudioStreamError("The source media does not contain an audio stream.")

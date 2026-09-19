@@ -32,12 +32,19 @@ def download_source_to_temp(url: str) -> str:
     temp_dir = tempfile.gettempdir()
     temp_input_path = os.path.join(temp_dir, f"clipown_in_{uuid.uuid4().hex[:10]}.mp4")
     
-    with open(temp_input_path, "wb") as f:
-        for chunk in resp.iter_content(chunk_size=1024 * 128):
-            if chunk:
-                f.write(chunk)
-                
-    return temp_input_path
+    try:
+        with open(temp_input_path, "wb") as f:
+            for chunk in resp.iter_content(chunk_size=1024 * 128):
+                if chunk:
+                    f.write(chunk)
+        return temp_input_path
+    except Exception:
+        if os.path.exists(temp_input_path):
+            try:
+                os.remove(temp_input_path)
+            except OSError:
+                pass
+        raise
 
 def trim_media(
     source_url: str,
@@ -151,16 +158,27 @@ def trim_media(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True
+            text=True,
+            timeout=60
         )
 
         if process.returncode != 0:
+            if os.path.exists(temp_output):
+                try:
+                    os.remove(temp_output)
+                except OSError:
+                    pass
             err = process.stderr if process.stderr else "Unknown error"
             if "does not contain any stream" in err.lower():
                 raise RuntimeError("The source media does not contain an audio stream.")
             raise RuntimeError(f"FFmpeg processing error: {err[-400:]}")
 
         if not os.path.exists(temp_output) or os.path.getsize(temp_output) == 0:
+            if os.path.exists(temp_output):
+                try:
+                    os.remove(temp_output)
+                except OSError:
+                    pass
             raise RuntimeError("FFmpeg generated an empty trimmed file.")
 
         return temp_output

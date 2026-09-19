@@ -8,6 +8,9 @@ import re
 import zipfile
 import tempfile
 import uuid
+import ipaddress
+import urllib.parse
+import time
 from typing import List, Optional
 import requests
 from fastapi import FastAPI, Query, HTTPException, Request, Response, BackgroundTasks
@@ -27,6 +30,50 @@ from extractor import (
 )
 from trimmer import trim_media
 from ffmpeg_utils import ensure_ffmpeg, mux_video_audio, extract_mp3_audio, NoAudioStreamError
+
+def is_safe_remote_url(url: str) -> bool:
+    """
+    Validates that a URL is a safe remote HTTP or HTTPS endpoint.
+    Blocks local file paths, loopback addresses, link-local metadata,
+    and private RFC 1918 IPv4/IPv6 networks to prevent SSRF and Path Traversal.
+    """
+    if not url or not isinstance(url, str):
+        return False
+    clean = url.strip()
+    if len(clean) > 2048 or len(clean) < 10:
+        return False
+    try:
+        parsed = urllib.parse.urlparse(clean)
+        if parsed.scheme.lower() not in ("http", "https"):
+            return False
+        hostname = parsed.hostname
+        if not hostname:
+            return False
+        hostname = hostname.lower()
+        if hostname in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "169.254.169.254"):
+            return False
+        try:
+            ip = ipaddress.ip_address(hostname)
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified:
+                return False
+        except ValueError:
+            pass
+        return True
+    except Exception:
+        return False
+
+def safe_remove_file(path: str):
+    """
+    Safely deletes a temporary file with retry to avoid Windows PermissionError races.
+    """
+    if not path or not os.path.exists(path):
+        return
+    for _ in range(5):
+        try:
+            os.remove(path)
+            return
+        except OSError:
+            time.sleep(0.2)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
@@ -111,6 +158,15 @@ async def fetch_info(
     global ACTIVE_COOKIE
     clean_url = url.strip()
     
+    if len(clean_url) > 2048:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "message": "URL exceeds maximum allowed length (2048 characters)."
+            }
+        )
+
     # Check client cookie via X-IG-Cookie header, or fallback to server ACTIVE_COOKIE
     req_cookie = request.headers.get("X-IG-Cookie") or ACTIVE_COOKIE
     if req_cookie and isinstance(req_cookie, str) and is_valid_instagram_cookie(req_cookie):
@@ -169,7 +225,7 @@ async def download_media(
     Enforces exact clip offset and duration boundaries.
     """
     clean_url = url.strip()
-    if not clean_url or clean_url == "#":
+    if not clean_url or not is_safe_remote_url(clean_url):
         raise HTTPException(status_code=400, detail="Invalid media download URL.")
 
     # Auto-resolve clip duration, offset, and separate audio stream from server registry
@@ -196,7 +252,7 @@ async def download_media(
         target_audio = clean_url
         if (not target_audio or target_audio.lower() in ["none", "null", "undefined", "#"]) and meta.get('download_url_audio'):
             target_audio = meta['download_url_audio']
-        if not target_audio or target_audio.lower() in ["none", "null", "undefined", "#"]:
+        if not target_audio or not is_safe_remote_url(target_audio):
             raise HTTPException(
                 status_code=400,
                 detail="Instagram restricted the audio stream for this Reel on guest cloud requests. Please add your Instagram session cookie in Settings to download audio."
@@ -206,7 +262,7 @@ async def download_media(
             safe_filename += ".mp3"
         try:
             mp3_path = extract_mp3_audio(target_audio, start_time=audio_start, duration=duration)
-            background_tasks.add_task(os.remove, mp3_path)
+            background_tasks.add_task(safe_remove_file, mp3_path)
             return FileResponse(
                 mp3_path,
                 media_type="audio/mpeg",
@@ -233,13 +289,15 @@ async def download_media(
 
     # 2. Video Download with separate audio stream (mux DASH video + audio)
     valid_audio = audio_url.strip() if (isinstance(audio_url, str) and audio_url.strip()) else None
-    if valid_audio and valid_audio.lower() not in ["none", "null", "undefined", clean_url.lower()]:
+    if valid_audio and (valid_audio.lower() in ["none", "null", "undefined", clean_url.lower()] or not is_safe_remote_url(valid_audio)):
+        valid_audio = None
+    if valid_audio:
         safe_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', filename)
         if not safe_filename.endswith(".mp4"):
             safe_filename += ".mp4"
         try:
             muxed_path = mux_video_audio(clean_url, valid_audio, audio_start=audio_start, duration=duration)
-            background_tasks.add_task(os.remove, muxed_path)
+            background_tasks.add_task(safe_remove_file, muxed_path)
             return FileResponse(
                 muxed_path,
                 media_type="video/mp4",
@@ -318,11 +376,8 @@ async def stream_media_for_preview(
     so the browser HTML5 player and trimmer audition with authentic sound.
     """
     clean_url = url.strip()
-    if not clean_url or clean_url == "#":
+    if not clean_url or not is_safe_remote_url(clean_url):
         raise HTTPException(status_code=400, detail="Invalid media URL.")
-
-    if os.path.exists(clean_url):
-        return FileResponse(clean_url, media_type="video/mp4", headers={"Access-Control-Allow-Origin": "*"})
 
     # Auto-resolve clip duration, offset, and separate audio stream from server registry
     meta = get_media_meta(shortcode) or get_media_meta(clean_url) or {}
@@ -345,7 +400,7 @@ async def stream_media_for_preview(
 
     # Check if audio stream should be muxed for synchronized preview sound
     valid_audio = audio_url.strip() if (isinstance(audio_url, str) and audio_url.strip()) else None
-    clean_audio = valid_audio if (valid_audio and valid_audio.lower() not in ["none", "null", "undefined", clean_url.lower()]) else None
+    clean_audio = valid_audio if (valid_audio and valid_audio.lower() not in ["none", "null", "undefined", clean_url.lower()] and is_safe_remote_url(valid_audio)) else None
     
     if clean_audio:
         import hashlib, shutil, tempfile
@@ -420,11 +475,11 @@ async def trim_download_media(
     Cleans up temporary file upon completion.
     """
     clean_url = url.strip()
-    if not clean_url or clean_url == "#":
+    if not clean_url or not is_safe_remote_url(clean_url):
         raise HTTPException(status_code=400, detail="Invalid media URL.")
 
-    if start < 0 or end <= start:
-        raise HTTPException(status_code=400, detail="Invalid start/end trim timestamps. End must be greater than start.")
+    if start < 0 or end <= start or (end - start) > 600:
+        raise HTTPException(status_code=400, detail="Invalid start/end trim timestamps. End must be greater than start, and maximum trim duration is 600 seconds.")
 
     # Auto-resolve clip offset and separate audio stream from server registry
     meta = get_media_meta(shortcode) or get_media_meta(clean_url) or {}
@@ -438,6 +493,8 @@ async def trim_download_media(
         audio_url = meta['separate_audio_url']
 
     valid_audio = audio_url.strip() if (isinstance(audio_url, str) and audio_url.strip()) else None
+    if valid_audio and not is_safe_remote_url(valid_audio):
+        valid_audio = None
 
     try:
         trimmed_file = trim_media(
@@ -450,7 +507,7 @@ async def trim_download_media(
         )
 
         # File cleanup task after streaming
-        background_tasks.add_task(os.remove, trimmed_file)
+        background_tasks.add_task(safe_remove_file, trimmed_file)
 
         # Content type & extension
         is_video = (media_type.lower() == "video")
@@ -560,78 +617,82 @@ async def download_carousel_zip(
     if not payload.items:
         raise HTTPException(status_code=400, detail="No items provided to package into zip.")
 
+    if len(payload.items) > 50:
+        raise HTTPException(status_code=400, detail="Too many items requested (maximum 50 items allowed per ZIP archive).")
+
     temp_dir = tempfile.gettempdir()
     zip_path = os.path.join(temp_dir, f"clipown_carousel_{uuid.uuid4().hex[:8]}.zip")
 
     added_files = 0
-    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_f:
-        for idx, item in enumerate(payload.items):
-            safe_fn = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', item.filename.strip())
-            is_audio = item.media_type.lower() == "audio" or safe_fn.lower().endswith(('.mp3', '.m4a', '.aac'))
-            is_image = item.media_type.lower() == "image" or safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))
-            
-            # Ensure correct extension
-            if is_audio:
-                if not safe_fn.lower().endswith(('.mp3', '.m4a')):
-                    safe_fn += ".mp3"
-            elif is_image:
-                if not safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
-                    safe_fn += f"_{idx+1:02d}.jpg"
-            elif not safe_fn.lower().endswith(('.mp4', '.m4a')):
-                safe_fn += f"_{idx+1:02d}.mp4"
+    try:
+        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_f:
+            for idx, item in enumerate(payload.items):
+                if not item.url or not is_safe_remote_url(item.url):
+                    continue
 
-            # 1. Standalone Audio track
-            if is_audio:
+                safe_fn = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', item.filename.strip())
+                is_audio = item.media_type.lower() == "audio" or safe_fn.lower().endswith(('.mp3', '.m4a', '.aac'))
+                is_image = item.media_type.lower() == "image" or safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))
+                
+                # Ensure correct extension
+                if is_audio:
+                    if not safe_fn.lower().endswith(('.mp3', '.m4a')):
+                        safe_fn += ".mp3"
+                elif is_image:
+                    if not safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
+                        safe_fn += f"_{idx+1:02d}.jpg"
+                elif not safe_fn.lower().endswith(('.mp4', '.m4a')):
+                    safe_fn += f"_{idx+1:02d}.mp4"
+
+                # 1. Standalone Audio track
+                if is_audio:
+                    try:
+                        mp3_path = extract_mp3_audio(item.url, start_time=item.audio_start or 0.0, duration=item.duration)
+                        if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 500:
+                            zip_f.write(mp3_path, arcname=safe_fn)
+                            added_files += 1
+                            safe_remove_file(mp3_path)
+                            continue
+                    except Exception as e:
+                        print(f"Zip audio extraction failed for {safe_fn}: {e}, falling back to stream")
+
+                # 2. Video with separate audio track
+                item_audio = item.audio_url.strip() if (item.audio_url and isinstance(item.audio_url, str)) else None
+                if item_audio and not is_safe_remote_url(item_audio):
+                    item_audio = None
+
+                if not is_audio and not is_image and item_audio and item_audio.lower() not in ["none", "null", "undefined", item.url.lower()]:
+                    try:
+                        muxed = mux_video_audio(item.url, item_audio, audio_start=item.audio_start or 0.0, duration=item.duration)
+                        if os.path.exists(muxed) and os.path.getsize(muxed) > 1000:
+                            zip_f.write(muxed, arcname=safe_fn)
+                            added_files += 1
+                            safe_remove_file(muxed)
+                            continue
+                    except Exception as e:
+                        print(f"Zip mux failed for {safe_fn}: {e}, falling back to stream")
+
+                # 3. Direct fetch stream (image, audio, or progressive video)
                 try:
-                    mp3_path = extract_mp3_audio(item.url, start_time=item.audio_start or 0.0, duration=item.duration)
-                    if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 500:
-                        zip_f.write(mp3_path, arcname=safe_fn)
+                    headers = {
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+                        "Accept": "*/*",
+                    }
+                    r = requests.get(item.url, headers=headers, timeout=25)
+                    if r.status_code == 200 and len(r.content) > 100:
+                        zip_f.writestr(safe_fn, r.content)
                         added_files += 1
-                        try:
-                            os.remove(mp3_path)
-                        except OSError:
-                            pass
-                        continue
                 except Exception as e:
-                    print(f"Zip audio extraction failed for {safe_fn}: {e}, falling back to stream")
-
-            # 2. Video with separate audio track
-            if not is_audio and not is_image and item.audio_url and item.audio_url.lower() not in ["none", "null", "undefined", item.url.lower()]:
-                try:
-                    muxed = mux_video_audio(item.url, item.audio_url, audio_start=item.audio_start or 0.0, duration=item.duration)
-                    if os.path.exists(muxed) and os.path.getsize(muxed) > 1000:
-                        zip_f.write(muxed, arcname=safe_fn)
-                        added_files += 1
-                        try:
-                            os.remove(muxed)
-                        except OSError:
-                            pass
-                        continue
-                except Exception as e:
-                    print(f"Zip mux failed for {safe_fn}: {e}, falling back to stream")
-
-            # 3. Direct fetch stream (image, audio, or progressive video)
-            try:
-                headers = {
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-                    "Accept": "*/*",
-                }
-                r = requests.get(item.url, headers=headers, timeout=25)
-                if r.status_code == 200 and len(r.content) > 100:
-                    zip_f.writestr(safe_fn, r.content)
-                    added_files += 1
-            except Exception as e:
-                print(f"Failed to fetch item {safe_fn} for zip: {e}")
+                    print(f"Failed to fetch item {safe_fn} for zip: {e}")
+    except Exception as err:
+        safe_remove_file(zip_path)
+        raise HTTPException(status_code=500, detail=f"Failed to assemble ZIP archive: {str(err)}")
 
     if added_files == 0:
-        if os.path.exists(zip_path):
-            try:
-                os.remove(zip_path)
-            except OSError:
-                pass
+        safe_remove_file(zip_path)
         raise HTTPException(status_code=400, detail="No accessible media items could be retrieved to build the ZIP.")
 
-    background_tasks.add_task(os.remove, zip_path)
+    background_tasks.add_task(safe_remove_file, zip_path)
     safe_zip_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', payload.zip_filename or "ClipOwn_Carousel.zip")
     if not safe_zip_filename.lower().endswith('.zip'):
         safe_zip_filename += '.zip'
@@ -659,7 +720,7 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
     adblockers, and referrer blocking. Automatically serves an elegant SVG fallback if unavailable.
     """
     clean_url = url.strip()
-    if not clean_url or not clean_url.startswith("http"):
+    if not clean_url or not is_safe_remote_url(clean_url):
         raise HTTPException(status_code=400, detail="Invalid image URL.")
     
     headers = {
@@ -709,6 +770,8 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
 @app.get("/api/system-diag")
 async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb-l/")):
     """Diagnostic endpoint to inspect FFmpeg, direct API data, curl-cffi, and yt-dlp formats for any Reel."""
+    if not url or not is_safe_remote_url(url) or "instagram.com" not in url:
+        url = "https://www.instagram.com/reel/DbUlcPTTb-l/"
     import subprocess, yt_dlp, imageio_ffmpeg, xml.etree.ElementTree as ET
     exe = ensure_ffmpeg()
     raw_exe = imageio_ffmpeg.get_ffmpeg_exe()
