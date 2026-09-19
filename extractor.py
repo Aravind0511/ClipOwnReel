@@ -3,8 +3,10 @@ ClipOwn - Instagram Media Extraction Engine
 Extracts real Instagram video/audio streams using yt-dlp.
 """
 
+import sys
 import os
 import re
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tempfile
 import uuid
 import xml.etree.ElementTree as ET
@@ -1157,9 +1159,35 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 )
             ]
 
+            # 2. Progressive streams (may contain video only on cloud hosts or video+audio)
+            progressive_formats = [
+                f for f in formats
+                if f.get('url') and (
+                    str(f.get('format_id', '')) in ['0', '1', '2', '3']
+                    or 'progressive' in f.get('url', '').lower()
+                    or (f.get('format_note') != 'DASH video' and not str(f.get('format_id', '')).endswith(('v', 'a')))
+                )
+            ]
+
+            # Progressive streams that GENUINELY contain an audio track
+            progressive_audio_formats = [
+                f for f in progressive_formats
+                if f.get('acodec') and f.get('acodec') != 'none'
+            ]
+
+            # 3. DASH video-only streams (e.g. 1080p, requires audio track mux)
+            dash_video_formats = [
+                f for f in formats
+                if f.get('url') and (
+                    str(f.get('format_id', '')).endswith('v')
+                    or f.get('format_note') == 'DASH video'
+                    or (f.get('acodec') == 'none' and f.get('vcodec') and f.get('vcodec') != 'none' and str(f.get('format_id', '')) not in ['0', '1', '2', '3'])
+                )
+            ]
+
             audio_start_offset = 0.0
             # If yt-dlp did not extract dedicated audio, fallback to direct MPD XML extraction from HTML
-            if not audio_formats:
+            if not audio_formats and not progressive_audio_formats:
                 try:
                     html_text = ""
                     c_cookies = {}
@@ -1229,31 +1257,6 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             if audio_formats:
                 audio_formats.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
 
-            # 2. Progressive streams (may contain video only on cloud hosts or video+audio)
-            progressive_formats = [
-                f for f in formats
-                if f.get('url') and (
-                    str(f.get('format_id', '')) in ['0', '1', '2', '3']
-                    or 'progressive' in f.get('url', '').lower()
-                    or (f.get('format_note') != 'DASH video' and not str(f.get('format_id', '')).endswith(('v', 'a')))
-                )
-            ]
-
-            # Progressive streams that GENUINELY contain an audio track
-            progressive_audio_formats = [
-                f for f in progressive_formats
-                if f.get('acodec') and f.get('acodec') != 'none'
-            ]
-
-            # 3. DASH video-only streams (e.g. 1080p, requires audio track mux)
-            dash_video_formats = [
-                f for f in formats
-                if f.get('url') and (
-                    str(f.get('format_id', '')).endswith('v')
-                    or f.get('format_note') == 'DASH video'
-                    or (f.get('acodec') == 'none' and f.get('vcodec') and f.get('vcodec') != 'none' and str(f.get('format_id', '')) not in ['0', '1', '2', '3'])
-                )
-            ]
             if dash_video_formats:
                 dash_video_formats.sort(key=lambda x: (x.get('height') or 0, x.get('tbr') or 0))
 

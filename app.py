@@ -3,7 +3,9 @@ ClipOwn - Modern Instagram Video Downloader
 Backend Server (FastAPI)
 """
 
+import sys
 import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re
 import zipfile
 import tempfile
@@ -27,6 +29,8 @@ from extractor import (
     shortcode_to_media_id,
     is_valid_instagram_cookie,
     BROWSER_HEADERS,
+    decode_dash_manifest,
+    parse_dash_manifest_streams,
 )
 from trimmer import trim_media
 from ffmpeg_utils import ensure_ffmpeg, mux_video_audio, extract_mp3_audio, NoAudioStreamError
@@ -711,7 +715,7 @@ async def download_carousel_zip(
 @app.get("/api/health")
 async def health_check():
     """Health check endpoint."""
-    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.2.1"}
+    return {"status": "ok", "service": "ClipOwn Downloader", "version": "1.2.3"}
 
 @app.get("/api/proxy-image")
 async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
@@ -807,7 +811,6 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
             matches = re.findall(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"', r_c.text)
             curl_diag['manifests_found'] = len(matches)
             if matches:
-                from extractor import decode_dash_manifest, parse_dash_manifest_streams
                 raw_xml = decode_dash_manifest(matches[0])
                 curl_diag['xml_len'] = len(raw_xml)
                 curl_diag['has_audio_in_xml'] = 'audio' in raw_xml.lower() or 'mp4a' in raw_xml.lower()
