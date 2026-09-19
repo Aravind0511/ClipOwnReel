@@ -1,4 +1,4 @@
-# ClipOwn - Modern Instagram Video & Reel Downloader ⚡ (v1.2.3 Release)
+# ClipOwn - Modern Instagram Video & Reel Downloader ⚡ (v1.2.4 Release)
 
 A high-performance, modern web application designed to download Instagram Reels, Videos, Carousels, and Posts in crystal-clear High Definition. Built with a sleek dark glassmorphism interface, real-time clipboard integration, server-accelerated video streaming, precision clip trimmer, and zero third-party ads.
 
