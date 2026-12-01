@@ -24,7 +24,7 @@ try:
 except Exception:
     CHROME_IMPERSONATE_TARGET = None
 import yt_dlp
-from ffmpeg_utils import CHROME_USER_AGENT, ensure_ffmpeg
+from ffmpeg_utils import CHROME_USER_AGENT, ensure_ffmpeg, probe_url_has_audio
 
 def _resolve_cookie_file_path() -> str:
     """Resolves a writable path for cookies.txt (falls back to system tempdir in read-only containers)."""
@@ -776,6 +776,14 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
                 dash_audio_url = sub_a['download_url_audio']
                 audio_offset = sub_a.get('audio_start_offset', 0.0)
 
+        embedded_audio = False
+        if not dash_audio_url and video_hd:
+            if item.get('has_audio') is True or probe_url_has_audio(video_hd):
+                embedded_audio = True
+
+        has_any_audio = bool(dash_audio_url or embedded_audio)
+        audio_source = dash_audio_url or (video_sd or video_hd if embedded_audio else None)
+
         return create_media_item(
             index=index,
             media_type="video",
@@ -786,8 +794,8 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
             height=height,
             duration=dur_str,
             duration_seconds=raw_dur,
-            has_audio=bool(dash_audio_url),
-            download_url_audio=dash_audio_url,
+            has_audio=has_any_audio,
+            download_url_audio=audio_source,
             separate_audio_url=dash_audio_url,
             audio_start_offset=audio_offset,
             download_url_sd=video_sd,
@@ -980,6 +988,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                         except Exception:
                             pass
 
+                video_hd_is_dash = bool(video_hd)
                 versions = item.get('video_versions') or []
                 video_sd = versions[0].get('url') if versions else video_hd
                 if not video_hd and versions:
@@ -987,43 +996,26 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                     hd_width = versions[0].get('width') or 720
                     hd_height = versions[0].get('height') or 1280
 
-                # Extract music track info for fallback if DASH audio is absent
-                clips = item.get('clips_metadata') or {}
-                music_info = clips.get('music_info') or {}
-                music_asset = music_info.get('music_asset_info') or {}
-                music_consumption = music_info.get('music_consumption_info') or {}
-                music_url = music_asset.get('fast_start_progressive_download_url') or music_asset.get('progressive_download_url')
-                start_ms = music_consumption.get('audio_asset_start_time_in_ms', 0) or 0
-
-                orig_sound = clips.get('original_sound_info') or {}
-                orig_consumption = orig_sound.get('consumption_info') or {}
-                if not start_ms:
-                    start_ms = (
-                        orig_sound.get('audio_asset_start_time_in_ms')
-                        or orig_consumption.get('audio_asset_start_time_in_ms')
-                        or orig_sound.get('start_time_in_ms')
-                        or 0
-                    )
-                if not music_url:
-                    music_url = orig_sound.get('progressive_download_url')
-
                 # Prioritize master DASH audio stream: contains voice + mixed background music!
                 if dash_audio_url:
                     best_audio_url = dash_audio_url
                     separate_audio_url = dash_audio_url
                     audio_start_offset = 0.0
-                elif music_url and start_ms:
-                    best_audio_url = music_url
-                    separate_audio_url = music_url
-                    audio_start_offset = round(float(start_ms) / 1000.0, 3)
-                elif music_url:
-                    best_audio_url = music_url
-                    separate_audio_url = music_url
-                    audio_start_offset = 0.0
                 else:
-                    best_audio_url = None
-                    separate_audio_url = None
-                    audio_start_offset = 0.0
+                    fallback_audio = extract_audio_from_media_dict(item)
+                    if fallback_audio.get('has_audio') and fallback_audio.get('download_url_audio'):
+                        best_audio_url = fallback_audio['download_url_audio']
+                        separate_audio_url = fallback_audio['separate_audio_url'] or best_audio_url
+                        audio_start_offset = round(float(fallback_audio.get('audio_start_offset') or 0.0), 3)
+                    elif not video_hd_is_dash and video_hd and item.get('has_audio'):
+                        # Progressive MP4 with embedded audio
+                        best_audio_url = video_hd
+                        separate_audio_url = None
+                        audio_start_offset = 0.0
+                    else:
+                        best_audio_url = None
+                        separate_audio_url = None
+                        audio_start_offset = 0.0
 
                 raw_duration = float(item.get('video_duration', 30.0) or 30.0)
                 duration = format_duration(raw_duration)
@@ -1143,16 +1135,25 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                         items_list = []
                         for i, e in enumerate(entries):
                             e_formats = e.get('formats') or []
-                            if e_formats:
-                                v_hd = e_formats[-1].get('url')
-                                v_sd = e_formats[0].get('url')
-                                w = e_formats[-1].get('width', 1080) or 1080
-                                h = e_formats[-1].get('height', 1920) or 1920
+                            v_formats = [f for f in e_formats if f.get('url') and f.get('vcodec') != 'none']
+                            if v_formats:
+                                v_hd = v_formats[-1].get('url')
+                                v_sd = v_formats[0].get('url')
+                                w = v_formats[-1].get('width', 1080) or 1080
+                                h = v_formats[-1].get('height', 1920) or 1920
                                 th = e.get('thumbnail')
                                 dur = format_duration(e.get('duration', 30.0))
                                 dur_sec = float(e.get('duration', 30.0) or 30.0)
-                                a_formats = [f for f in e_formats if str(f.get('format_id', '')).endswith('a') or (f.get('vcodec') == 'none' and f.get('acodec') != 'none')]
-                                best_a = a_formats[-1]['url'] if a_formats else None
+                                a_formats = [
+                                    f for f in e_formats
+                                    if f.get('url') and (
+                                        str(f.get('format_id', '')).endswith('a')
+                                        or (f.get('vcodec') == 'none' and f.get('acodec') and f.get('acodec') != 'none')
+                                    )
+                                ]
+                                p_a_formats = [f for f in v_formats if f.get('acodec') and f.get('acodec') != 'none']
+                                best_a = a_formats[-1]['url'] if a_formats else (p_a_formats[-1]['url'] if p_a_formats else None)
+                                sep_a = a_formats[-1]['url'] if a_formats else None
                                 items_list.append(create_media_item(
                                     index=i + 1,
                                     media_type="video",
@@ -1165,7 +1166,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                                     duration_seconds=dur_sec,
                                     has_audio=bool(best_a),
                                     download_url_audio=best_a,
-                                    separate_audio_url=best_a,
+                                    separate_audio_url=sep_a,
                                     download_url_sd=v_sd,
                                     available=bool(v_hd)
                                 ))
@@ -1230,14 +1231,16 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 f for f in formats
                 if f.get('url') and (
                     str(f.get('format_id', '')).endswith('a')
+                    or 'audio' in (f.get('format_note') or '').lower()
                     or (f.get('vcodec') == 'none' and f.get('acodec') and f.get('acodec') != 'none')
+                    or (f.get('vcodec') == 'none' and f.get('ext') in ('m4a', 'mp3', 'aac', 'webm', 'opus'))
                 )
             ]
 
             # 2. Progressive streams (may contain video only on cloud hosts or video+audio)
             progressive_formats = [
                 f for f in formats
-                if f.get('url') and (
+                if f.get('url') and f.get('vcodec') != 'none' and (
                     str(f.get('format_id', '')) in ('0', '1', '2', '3')
                     or 'progressive' in f.get('url', '').lower()
                     or (f.get('format_note') != 'DASH video' and not str(f.get('format_id', '')).endswith(('v', 'a')))
@@ -1261,18 +1264,30 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             ]
 
             audio_start_offset = 0.0
-            # If yt-dlp did not extract dedicated audio, fallback to direct MPD XML extraction from HTML
-            if not audio_formats and not progressive_audio_formats:
+            # 0. Check yt-dlp's own video_dash_manifest field before making extra HTTP requests
+            if not audio_formats and isinstance(info, dict) and info.get('video_dash_manifest'):
+                try:
+                    xml_info = decode_dash_manifest(info['video_dash_manifest'])
+                    a_streams, v_streams = parse_dash_manifest_streams(xml_info)
+                    if a_streams:
+                        audio_formats.extend(a_streams)
+                    if v_streams and not dash_video_formats:
+                        dash_video_formats.extend(v_streams)
+                except Exception:
+                    pass
+
+            # If yt-dlp did not extract dedicated audio, fallback to direct MPD XML & Polaris SSR extraction from HTML
+            if not audio_formats:
                 try:
                     c_cookies = _parse_cookie_dict(cookie_try) if (cookie_try and is_valid_instagram_cookie(cookie_try)) else {}
                     html_text = _fetch_html_with_impersonation(normalized_url, cookies=c_cookies or None, timeout=15)
 
                     if html_text:
-                        # 1. Parse video_dash_manifest for dedicated master audio track
-                        dash_pattern = re.compile(r'"video_dash_manifest":\s*"((?:\\.|[^"\\])*)"')
-                        for manifest_raw in dash_pattern.findall(html_text):
+                        # 1. Parse video_dash_manifest (both unescaped and escaped JSON quotes)
+                        for manifest_raw in re.findall(r'\\?"video_dash_manifest\\?"\s*:\s*\\?"((?:\\.|[^"\\])*)\\?"', html_text):
                             try:
-                                xml_content = decode_dash_manifest(manifest_raw)
+                                cleaned_raw = manifest_raw.replace('\\"', '"')
+                                xml_content = decode_dash_manifest(cleaned_raw)
                                 a_streams, v_streams = parse_dash_manifest_streams(xml_content)
                                 if a_streams:
                                     audio_formats.extend(a_streams)
@@ -1281,9 +1296,28 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                             except Exception:
                                 pass
 
-                        # 2. If DASH audio still absent, parse music_info / original_sound_info CDN URL
+                        # 2. Check Polaris SSR JSON for music_info / original_sound_info / audio_versions
                         if not audio_formats:
-                            music_match = re.search(r'"(?:progressive_download_url|fast_start_progressive_download_url)":\s*"([^"]+)"', html_text)
+                            polaris_prod = extract_from_polaris_html(html_text)
+                            if polaris_prod:
+                                p_audio = extract_audio_from_media_dict(polaris_prod)
+                                if p_audio.get('has_audio') and p_audio.get('download_url_audio'):
+                                    audio_formats.append({
+                                        'format_id': 'audio-polaris',
+                                        'url': p_audio['download_url_audio'],
+                                        'vcodec': 'none',
+                                        'acodec': 'mp4a.40.5',
+                                        'tbr': 128,
+                                        'abr': 128,
+                                        'ext': 'm4a',
+                                        'format_note': 'Polaris Audio Track'
+                                    })
+                                    if p_audio.get('audio_start_offset'):
+                                        audio_start_offset = float(p_audio['audio_start_offset'])
+
+                        # 3. If DASH/Polaris audio still absent, parse music_info / original_sound_info CDN URL directly
+                        if not audio_formats:
+                            music_match = re.search(r'\\?"(?:fast_start_progressive_download_url|progressive_download_url)\\?"\s*:\s*\\?"([^"\\]+)\\?"', html_text)
                             if music_match:
                                 m_url = music_match.group(1).replace('\\u0026', '&').replace('\\/', '/')
                                 if m_url.startswith('http'):
@@ -1298,12 +1332,21 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                                         'format_note': 'Direct Audio Track'
                                     })
 
-                        # 3. Auto-detect music start offset if present
-                        start_ms_match = re.search(r'"audio_asset_start_time_in_ms":\s*(\d+)', html_text)
-                        if start_ms_match and int(start_ms_match.group(1)) > 0:
-                            audio_start_offset = round(float(start_ms_match.group(1)) / 1000.0, 3)
+                        # 4. Auto-detect music start offset if present
+                        if audio_start_offset == 0.0:
+                            start_ms_match = re.search(r'\\?"audio_asset_start_time_in_ms\\?"\s*:\s*(\d+)', html_text)
+                            if start_ms_match and int(start_ms_match.group(1)) > 0:
+                                audio_start_offset = round(float(start_ms_match.group(1)) / 1000.0, 3)
                 except Exception:
                     pass
+
+            # 5. Probe progressive stream with FFmpeg if metadata omitted acodec
+            if not audio_formats and not progressive_audio_formats and progressive_formats:
+                for cand in reversed(progressive_formats):
+                    cand_url = cand.get('url')
+                    if cand_url and probe_url_has_audio(cand_url):
+                        progressive_audio_formats.append(cand)
+                        break
 
             if audio_formats:
                 audio_formats.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
@@ -1338,10 +1381,12 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 hd_width = best_dash.get('width') or 1920
                 separate_audio_url = best_audio_url if has_audio else None
             elif progressive_formats:
-                video_hd = progressive_formats[-1]['url']
-                hd_height = progressive_formats[-1].get('height') or 720
-                hd_width = progressive_formats[-1].get('width') or 1280
-                separate_audio_url = best_audio_url if (has_dedicated_audio and not progressive_audio_formats) else None
+                chosen_prog = progressive_formats[-1]
+                video_hd = chosen_prog['url']
+                hd_height = chosen_prog.get('height') or 720
+                hd_width = chosen_prog.get('width') or 1280
+                prog_has_audio = bool(chosen_prog.get('acodec') and chosen_prog.get('acodec') != 'none')
+                separate_audio_url = best_audio_url if (has_dedicated_audio and not prog_has_audio) else None
             elif any_video_formats:
                 video_hd = any_video_formats[-1]['url']
                 hd_height = any_video_formats[-1].get('height') or 720
@@ -1355,13 +1400,17 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
 
             # Determine SD video stream
             if progressive_formats:
-                video_sd = progressive_formats[0]['url']
+                chosen_sd = progressive_formats[0]
+                video_sd = chosen_sd['url']
+                sd_has_audio = bool(chosen_sd.get('acodec') and chosen_sd.get('acodec') != 'none')
+                sd_audio_url = best_audio_url if (has_dedicated_audio and not sd_has_audio) else None
             elif dash_video_formats:
                 video_sd = dash_video_formats[0]['url']
+                sd_audio_url = best_audio_url if has_audio else None
             else:
                 video_sd = video_hd
+                sd_audio_url = separate_audio_url
 
-            sd_audio_url = best_audio_url if (has_dedicated_audio and not progressive_audio_formats) else None
             preview_url = video_sd or video_hd
 
             title = info.get('title') or info.get('description') or f"Instagram Reel [{shortcode}]"

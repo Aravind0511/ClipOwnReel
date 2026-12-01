@@ -145,6 +145,35 @@ document.addEventListener('DOMContentLoaded', () => {
     // Current fetched media object
     let currentMedia = null;
 
+    function getSavedCookie() {
+        return (localStorage.getItem('clipown_ig_cookie') || '').trim();
+    }
+
+    function normalizeCookieInput(rawValue) {
+        let val = String(rawValue || '').trim();
+        if (!val) return '';
+        val = val.replace(/^cookie:\s*/i, '').trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+            val = val.slice(1, -1).trim();
+        }
+        if (!val.includes('=') && !val.includes(';') && val.length > 15) {
+            val = `sessionid=${val}`;
+        }
+        return val;
+    }
+
+    function isLikelyValidCookie(cookieVal) {
+        if (!cookieVal) return false;
+        return cookieVal.includes('sessionid=') || (!cookieVal.includes('=') && cookieVal.length > 15);
+    }
+
+    function appendIgCookieParam(urlString) {
+        const clientCookie = getSavedCookie();
+        if (!clientCookie || /[?&]ig_cookie=/.test(urlString)) return urlString;
+        const sep = urlString.includes('?') ? '&' : '?';
+        return `${urlString}${sep}ig_cookie=${encodeURIComponent(clientCookie)}`;
+    }
+
     function clearStoredCookieUI() {
         localStorage.removeItem('clipown_ig_cookie');
         if (cookieInput) {
@@ -176,18 +205,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Load saved cookie preference & auto-sync to backend
-    const savedCookie = localStorage.getItem('clipown_ig_cookie');
+    const savedCookie = getSavedCookie();
     if (savedCookie) {
-        const isValidCookie = (savedCookie.includes('sessionid') || (!savedCookie.includes('=') && savedCookie.trim().length > 15));
-        if (!isValidCookie) {
+        const normalizedSavedCookie = normalizeCookieInput(savedCookie);
+        if (!isLikelyValidCookie(normalizedSavedCookie)) {
             clearStoredCookieUI();
         } else {
+            if (normalizedSavedCookie !== savedCookie) {
+                localStorage.setItem('clipown_ig_cookie', normalizedSavedCookie);
+            }
             setMaskedCookieUI();
             fetch(getEndpointUrl('/api/settings/cookie'), {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ cookie: savedCookie })
-            }).then(res => res.json()).then(data => {
+                headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                body: JSON.stringify({ cookie: normalizedSavedCookie })
+            }).then(res => (res.ok ? res.json() : null)).then(data => {
                 if (data && !data.success) {
                     clearStoredCookieUI();
                 }
@@ -217,6 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let iconName = 'info';
         if (type === 'success') iconName = 'check-circle';
         if (type === 'error') iconName = 'alert-circle';
+        if (type === 'warning') iconName = 'alert-triangle';
 
         const iconEl = document.createElement('i');
         iconEl.setAttribute('data-lucide', iconName);
@@ -343,20 +376,17 @@ document.addEventListener('DOMContentLoaded', () => {
         loadingState.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
-            const clientCookie = localStorage.getItem('clipown_ig_cookie') || '';
-            const apiUrl = getEndpointUrl(`/api/fetch-info?url=${encodeURIComponent(url)}`);
+            const apiUrl = appendIgCookieParam(getEndpointUrl(`/api/fetch-info?url=${encodeURIComponent(url)}`));
 
             let mediaData = null;
             try {
-                const response = await fetch(apiUrl, {
-                    headers: clientCookie ? { 'X-IG-Cookie': clientCookie } : {}
-                });
+                const response = await fetch(apiUrl);
                 mediaData = await response.json();
                 if (response.status === 401 || (mediaData && mediaData.session_expired)) {
                     clearStoredCookieUI();
                     const expiredMsg = (mediaData && mediaData.message) || 'Instagram session expired or invalid. Please update your session.';
                     showToast(expiredMsg, 'error', 6000);
-                    if (settingsModal) settingsModal.classList.remove('hidden');
+                    openModal();
                     return;
                 }
             } catch (netErr) {
@@ -1152,12 +1182,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             activeDownloadAbortController = new AbortController();
-            const clientCookie = localStorage.getItem('clipown_ig_cookie') || '';
-            const headers = clientCookie ? { 'X-IG-Cookie': clientCookie } : {};
+            const requestUrl = appendIgCookieParam(url);
 
-            const response = await fetch(url, {
-                signal: activeDownloadAbortController.signal,
-                headers
+            const response = await fetch(requestUrl, {
+                signal: activeDownloadAbortController.signal
             });
 
             if (preparationTimer) {
@@ -1382,7 +1410,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!currentMedia) return;
         if (currentMedia.auth_required && !currentMedia.download_url_audio) {
             showToast('Audio stream unavailable. Click "Add Cookie" in Settings to configure an authenticated session.', 'warning', 5000);
-            if (settingsModal) settingsModal.classList.remove('hidden');
+            openModal();
             return;
         }
         showToast('Initiating MP3 Audio download (converting with FFmpeg)...', 'success');
@@ -1504,8 +1532,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const failedItems = [];
         const zip = (window.JSZip) ? new window.JSZip() : null;
         activeDownloadAbortController = new AbortController();
-        const clientCookie = localStorage.getItem('clipown_ig_cookie') || '';
-        const headers = clientCookie ? { 'X-IG-Cookie': clientCookie } : {};
 
         for (let i = 0; i < total; i++) {
             if (activeDownloadAbortController.signal.aborted) {
@@ -1546,9 +1572,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     itemDownloadUrl = getEndpointUrl(`/api/download?url=${encodeURIComponent(imgSrc)}&filename=${encodeURIComponent(itemFilename)}&media_type=image`);
                 }
 
-                const res = await fetch(itemDownloadUrl, {
-                    signal: activeDownloadAbortController.signal,
-                    headers
+                const res = await fetch(appendIgCookieParam(itemDownloadUrl), {
+                    signal: activeDownloadAbortController.signal
                 });
 
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1589,9 +1614,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     shortcode: currentMedia.shortcode,
                     audioStart: currentMedia.audio_start_offset,
                 });
-                const audioRes = await fetch(getEndpointUrl(audioUrl), {
-                    signal: activeDownloadAbortController.signal,
-                    headers
+                const audioRes = await fetch(appendIgCookieParam(getEndpointUrl(audioUrl)), {
+                    signal: activeDownloadAbortController.signal
                 });
                 if (audioRes.ok) {
                     const audioBlob = await audioRes.blob();
@@ -1645,9 +1669,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         media_type: s.media_type || (s.filename.endsWith('.mp4') ? 'video' : (s.filename.endsWith('.mp3') ? 'audio' : 'image'))
                     }))
                 };
-                const zipRes = await fetch(getEndpointUrl('/api/download-zip'), {
+                const zipRes = await fetch(appendIgCookieParam(getEndpointUrl('/api/download-zip')), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', ...headers },
+                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
                     body: JSON.stringify(zipPayload),
                     signal: activeDownloadAbortController.signal
                 });
@@ -2076,7 +2100,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const isVideo = (mediaType === 'video');
         if (!isVideo && currentMedia.auth_required && !currentMedia.download_url_audio) {
             showToast('Instagram restricted audio on cloud servers. Click "Add Cookie" in Settings to enable audio trimming.', 'warning', 5000);
-            if (settingsModal) settingsModal.classList.remove('hidden');
+            openModal();
             return;
         }
 
@@ -2129,10 +2153,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // --------------------------------------------------------------------------
     // Settings & Cookie Modal Handlers
     // --------------------------------------------------------------------------
+    let isSavingCookie = false;
+    let isClearingCookie = false;
+
     function openModal() {
-        if (settingsModal) {
-            settingsModal.classList.remove('hidden');
-            if (window.lucide) window.lucide.createIcons({ root: settingsModal });
+        if (!settingsModal) return;
+        if (getSavedCookie()) {
+            setMaskedCookieUI();
+        } else if (cookieInput) {
+            cookieInput.value = '';
+            delete cookieInput.dataset.masked;
+        }
+        settingsModal.classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons({ root: settingsModal });
+        if (!getSavedCookie() && cookieInput) {
+            setTimeout(() => cookieInput.focus(), 0);
         }
     }
 
@@ -2155,29 +2190,46 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && settingsModal && !settingsModal.classList.contains('hidden')) {
+            closeModal();
+        }
+    });
+
     if (saveCookieBtn) {
         saveCookieBtn.addEventListener('click', async () => {
+            if (isSavingCookie) return;
             if (cookieInput && cookieInput.dataset.masked === 'true' && cookieInput.value.startsWith('••••')) {
                 closeModal();
                 return;
             }
-            const cookieVal = cookieInput ? cookieInput.value.trim() : '';
+            const cookieVal = normalizeCookieInput(cookieInput ? cookieInput.value : '');
             if (!cookieVal) {
                 showToast('Please enter a valid Instagram cookie or sessionid.', 'error');
+                if (cookieInput) cookieInput.focus();
                 return;
             }
-            if (!cookieVal.includes('sessionid') && (cookieVal.includes('=') || cookieVal.length <= 15)) {
+            if (!isLikelyValidCookie(cookieVal)) {
                 showToast('Cookie must include "sessionid". Please paste your full cookie string or sessionid token.', 'error');
+                if (cookieInput) cookieInput.focus();
                 return;
             }
+
+            isSavingCookie = true;
+            saveCookieBtn.disabled = true;
             try {
                 const res = await fetch(getEndpointUrl('/api/settings/cookie'), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
                     body: JSON.stringify({ cookie: cookieVal })
                 });
-                const result = await res.json();
-                if (result.success) {
+                let result = null;
+                try {
+                    result = await res.json();
+                } catch (_) {
+                    result = null;
+                }
+                if (res.ok && result && result.success) {
                     localStorage.setItem('clipown_ig_cookie', cookieVal);
                     setMaskedCookieUI();
                     showToast('Cookie saved! Full audio extraction is now active.', 'success');
@@ -2186,26 +2238,36 @@ document.addEventListener('DOMContentLoaded', () => {
                         triggerMediaFetch(videoUrlInput.value.trim());
                     }
                 } else {
-                    showToast('Failed to save cookie: ' + result.message, 'error');
+                    const errMsg = (result && result.message) || `Server returned HTTP ${res.status}`;
+                    showToast('Failed to save cookie: ' + errMsg, 'error');
                 }
             } catch (err) {
-                showToast('Error saving cookie', 'error');
+                showToast('Error saving cookie. Please check backend connection.', 'error');
+            } finally {
+                isSavingCookie = false;
+                saveCookieBtn.disabled = false;
             }
         });
     }
 
     if (clearCookieBtn) {
         clearCookieBtn.addEventListener('click', async () => {
+            if (isClearingCookie) return;
+            isClearingCookie = true;
+            clearCookieBtn.disabled = true;
             clearStoredCookieUI();
             try {
                 await fetch(getEndpointUrl('/api/settings/cookie'), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
                     body: JSON.stringify({ cookie: '' })
                 });
                 showToast('Cookie cleared', 'info');
             } catch (_) {
                 showToast('Local cookie cleared', 'info');
+            } finally {
+                isClearingCookie = false;
+                clearCookieBtn.disabled = false;
             }
         });
     }

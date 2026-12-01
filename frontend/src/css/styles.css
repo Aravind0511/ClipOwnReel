@@ -1985,7 +1985,7 @@ input {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    z-index: 9999;
+    z-index: 10050;
     pointer-events: none;
 }
 
@@ -2030,6 +2030,14 @@ input {
 
 .toast.toast-info svg {
     color: #e1306c;
+}
+
+.toast.toast-warning {
+    border-color: rgba(245, 158, 11, 0.45);
+}
+
+.toast.toast-warning svg {
+    color: #f59e0b;
 }
 
 .toast-hide {

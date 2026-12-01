@@ -13,6 +13,7 @@ if os.path.isdir(_VENDOR_DIR) and _VENDOR_DIR not in sys.path:
 import glob
 import hashlib
 import ipaddress
+import json
 import re
 import shutil
 import tempfile
@@ -26,7 +27,7 @@ from fastapi import FastAPI, Query, HTTPException, Request, Response, Background
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from extractor import (
     extract_instagram_media,
     COOKIE_FILE_PATH,
@@ -262,6 +263,29 @@ else:
 class CookiePayload(BaseModel):
     cookie: str
 
+
+async def _parse_json_body(request: Request, model_cls):
+    """
+    Parses a JSON request body regardless of Content-Type (supports both
+    application/json and text/plain;charset=UTF-8 for zero-preflight CORS fetches).
+    """
+    raw_bytes = await request.body()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty request body.")
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid JSON request body.")
+
+    try:
+        if hasattr(model_cls, "model_validate"):
+            return model_cls.model_validate(data)
+        return model_cls(**data)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors())
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
 @app.get("/")
 async def read_root():
     """Serve bundled SPA if co-hosted locally, otherwise return standalone API service status."""
@@ -289,11 +313,12 @@ async def read_root():
 @app.get("/api/fetch-info")
 async def fetch_info(
     request: Request,
-    url: str = Query(..., description="Instagram Reel, Video, or Post URL")
+    url: str = Query(..., description="Instagram Reel, Video, or Post URL"),
+    ig_cookie: Optional[str] = Query(None, description="Optional Instagram cookie string (zero-preflight alternative to X-IG-Cookie)")
 ):
     """
     Fetch media information and available download streams for the given Instagram URL.
-    Supports client-provided cookies via X-IG-Cookie request header for persistent authentication across container restarts.
+    Supports client-provided cookies via ig_cookie query parameter or X-IG-Cookie request header.
     """
     global ACTIVE_COOKIE
     clean_url = url.strip()
@@ -307,8 +332,9 @@ async def fetch_info(
             }
         )
 
-    # Check client cookie via X-IG-Cookie header, or fallback to server ACTIVE_COOKIE
-    req_cookie = request.headers.get("X-IG-Cookie") or ACTIVE_COOKIE
+    # Check client cookie via ig_cookie query param or X-IG-Cookie header, or fallback to server ACTIVE_COOKIE
+    client_cookie = (ig_cookie.strip() if isinstance(ig_cookie, str) and ig_cookie.strip() else None) or request.headers.get("X-IG-Cookie")
+    req_cookie = client_cookie or ACTIVE_COOKIE
     if req_cookie and isinstance(req_cookie, str) and is_valid_instagram_cookie(req_cookie):
         cookie_clean = req_cookie.strip()
         if not ACTIVE_COOKIE or ACTIVE_COOKIE != cookie_clean:
@@ -639,12 +665,14 @@ async def get_cookie_status():
     }
 
 @app.post("/api/settings/cookie")
-async def save_cookie(payload: CookiePayload):
+async def save_cookie(request: Request):
     """
     Save or clear the Instagram session cookie.
+    Accepts JSON bodies with Content-Type: application/json or text/plain.
     Converts raw cookies or sessionid into Netscape format for yt-dlp.
     """
     global ACTIVE_COOKIE
+    payload = await _parse_json_body(request, CookiePayload)
     cookie_str = payload.cookie.strip()
     
     if not cookie_str:
@@ -681,13 +709,15 @@ class ZipDownloadPayload(BaseModel):
 
 @app.post("/api/download-zip")
 async def download_carousel_zip(
-    payload: ZipDownloadPayload,
+    request: Request,
     background_tasks: BackgroundTasks
 ):
     """
     Downloads multiple carousel media items, muxes DASH video+audio where required,
     and packages them in order into a ZIP archive for client download.
+    Accepts JSON bodies with Content-Type: application/json or text/plain.
     """
+    payload = await _parse_json_body(request, ZipDownloadPayload)
     if not payload.items:
         raise HTTPException(status_code=400, detail="No items provided to package into zip.")
 
@@ -732,6 +762,9 @@ async def download_carousel_zip(
 
                 # 2. Video with separate audio track
                 item_audio = item.audio_url.strip() if (item.audio_url and isinstance(item.audio_url, str)) else None
+                if not item_audio or item_audio.lower() in _EMPTY_PARAM_VALUES:
+                    item_meta = get_media_meta(item.shortcode) or get_media_meta(item.url) or {}
+                    item_audio = item_meta.get("separate_audio_url") or item_meta.get("download_url_audio")
                 if item_audio and not is_safe_remote_url(item_audio):
                     item_audio = None
 

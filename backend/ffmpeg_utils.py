@@ -26,6 +26,25 @@ def _safe_remove(path: str):
             pass
 
 
+def probe_url_has_audio(media_url: str, timeout: int = 8) -> bool:
+    """Probes a remote media URL header with FFmpeg to check whether an audio stream is present."""
+    if not media_url or not isinstance(media_url, str) or not media_url.startswith(("http://", "https://")):
+        return False
+    try:
+        ffmpeg_bin = ensure_ffmpeg()
+        headers = f"User-Agent: {CHROME_USER_AGENT}\r\nReferer: https://www.instagram.com/\r\n"
+        res = subprocess.run(
+            [ffmpeg_bin, "-headers", headers, "-i", media_url],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout,
+        )
+        return "Audio:" in (res.stderr or "")
+    except Exception:
+        return False
+
+
 def ensure_ffmpeg() -> str:
     """
     Locates FFmpeg executable for yt-dlp and subprocesses.
@@ -101,6 +120,7 @@ def download_stream_chunked(url: str, ext: str = "mp4", timeout: int = 35) -> st
     headers = {
         "User-Agent": CHROME_USER_AGENT,
         "Accept": "*/*",
+        "Referer": "https://www.instagram.com/",
     }
 
     temp_file = os.path.join(tempfile.gettempdir(), f"clipown_dl_{uuid.uuid4().hex[:10]}.{ext}")
@@ -187,6 +207,16 @@ def _build_mp3_cmd(
     return cmd
 
 
+def _mux_output_valid(out_file: str, stderr_text: str = "") -> bool:
+    """Checks that muxed MP4 exists, is non-trivial, and did not produce 0KiB audio."""
+    if not os.path.exists(out_file) or os.path.getsize(out_file) <= 2048:
+        return False
+    lower_err = (stderr_text or "").lower()
+    if "audio:0kib" in lower_err or "audio:0kb" in lower_err:
+        return False
+    return True
+
+
 def mux_video_audio(video_url: str, audio_url: str, audio_start: float = 0.0, duration: float = None) -> str:
     """
     Muxes a video stream and audio stream into a single MP4 with stream copy in ~1-2 seconds.
@@ -200,7 +230,7 @@ def mux_video_audio(video_url: str, audio_url: str, audio_start: float = 0.0, du
     cmd = _build_mux_cmd(ffmpeg_bin, video_url, audio_url, out_file, audio_start, duration, headers=headers)
     try:
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
-        if res.returncode == 0 and os.path.exists(out_file) and os.path.getsize(out_file) > 1000:
+        if res.returncode == 0 and _mux_output_valid(out_file, res.stderr):
             return out_file
     except Exception:
         pass
@@ -215,7 +245,12 @@ def mux_video_audio(video_url: str, audio_url: str, audio_start: float = 0.0, du
         temp_a = download_stream_chunked(audio_url, "m4a")
         fallback_cmd = _build_mux_cmd(ffmpeg_bin, temp_v, temp_a, out_file, audio_start, duration)
         res_fb = subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
-        if res_fb.returncode != 0 or not os.path.exists(out_file) or os.path.getsize(out_file) == 0:
+        if (res_fb.returncode != 0 or not _mux_output_valid(out_file, res_fb.stderr)) and audio_start and float(audio_start) > 0:
+            # Retry from start if audio_start exceeded the audio track's duration
+            _safe_remove(out_file)
+            retry_cmd = _build_mux_cmd(ffmpeg_bin, temp_v, temp_a, out_file, 0.0, duration)
+            res_fb = subprocess.run(retry_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+        if res_fb.returncode != 0 or not _mux_output_valid(out_file, res_fb.stderr):
             _safe_remove(out_file)
             err = res_fb.stderr or "Mux error"
             raise RuntimeError(f"FFmpeg muxing failed: {err[-400:]}")
