@@ -1,5 +1,5 @@
 {
-  "command": "python app.py",
+  "command": "python3 app.py",
   "buildPath": ".",
   "stack": "python_3_11",
   "memory": 1024,
