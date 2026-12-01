@@ -5,7 +5,11 @@ Backend Server (FastAPI)
 
 import sys
 import os
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_BASE_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _BASE_APP_DIR)
+_VENDOR_DIR = os.path.join(_BASE_APP_DIR, "vendor")
+if os.path.isdir(_VENDOR_DIR) and _VENDOR_DIR not in sys.path:
+    sys.path.insert(0, _VENDOR_DIR)
 import glob
 import hashlib
 import ipaddress
