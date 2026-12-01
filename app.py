@@ -6,13 +6,16 @@ Backend Server (FastAPI)
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import re
-import zipfile
-import tempfile
-import uuid
+import glob
+import hashlib
 import ipaddress
-import urllib.parse
+import re
+import shutil
+import tempfile
 import time
+import urllib.parse
+import uuid
+import zipfile
 from typing import List, Optional
 import requests
 from fastapi import FastAPI, Query, HTTPException, Request, Response, BackgroundTasks
@@ -25,15 +28,26 @@ from extractor import (
     COOKIE_FILE_PATH,
     convert_to_netscape_content,
     get_media_meta,
-    clean_instagram_url,
-    shortcode_to_media_id,
     is_valid_instagram_cookie,
     BROWSER_HEADERS,
     decode_dash_manifest,
     parse_dash_manifest_streams,
 )
 from trimmer import trim_media
-from ffmpeg_utils import ensure_ffmpeg, mux_video_audio, extract_mp3_audio, NoAudioStreamError
+from ffmpeg_utils import (
+    CHROME_USER_AGENT,
+    ensure_ffmpeg,
+    mux_video_audio,
+    extract_mp3_audio,
+    NoAudioStreamError,
+)
+
+DEFAULT_STREAM_HEADERS = {
+    "User-Agent": CHROME_USER_AGENT,
+    "Accept": "*/*",
+}
+_EMPTY_PARAM_VALUES = {"none", "null", "undefined"}
+
 
 def is_safe_remote_url(url: str) -> bool:
     """
@@ -66,6 +80,26 @@ def is_safe_remote_url(url: str) -> bool:
     except Exception:
         return False
 
+
+def _is_instagram_hostname(url: str) -> bool:
+    """Checks that the parsed hostname belongs to Instagram (instagram.com or instagr.am)."""
+    if not url or not isinstance(url, str):
+        return False
+    candidate = url.strip()
+    if not candidate.lower().startswith(("http://", "https://")):
+        candidate = "https://" + candidate
+    try:
+        host = (urllib.parse.urlparse(candidate).hostname or "").lower()
+        return (
+            host == "instagram.com"
+            or host.endswith(".instagram.com")
+            or host == "instagr.am"
+            or host.endswith(".instagr.am")
+        )
+    except Exception:
+        return False
+
+
 def safe_remove_file(path: str):
     """
     Safely deletes a temporary file with retry to avoid Windows PermissionError races.
@@ -78,6 +112,89 @@ def safe_remove_file(path: str):
             return
         except OSError:
             time.sleep(0.2)
+
+
+def _sanitize_filename(filename: str, default_ext: str, valid_exts: tuple = None) -> str:
+    """Sanitizes an output filename and ensures it carries the expected extension."""
+    safe = re.sub(r"[^a-zA-Z0-9_\-\.]", "_", (filename or "").strip() or f"clipown{default_ext}")
+    exts = valid_exts or (default_ext,)
+    if not safe.lower().endswith(exts):
+        safe += default_ext
+    return safe
+
+
+def _attachment_headers(safe_filename: str) -> dict:
+    """Builds standard CORS + attachment download response headers."""
+    return {
+        "Content-Disposition": f'attachment; filename="{safe_filename}"',
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "Content-Length, Content-Disposition",
+    }
+
+
+def _resolve_clip_metadata(
+    shortcode: Optional[str],
+    clean_url: str,
+    audio_url: Optional[str],
+    audio_start: Optional[float] = 0.0,
+    duration: Optional[float] = None,
+    include_download_audio_fallback: bool = True,
+) -> tuple:
+    """Auto-resolves clip audio stream, start offset, and duration from the server registry."""
+    meta = get_media_meta(shortcode) or get_media_meta(clean_url) or {}
+
+    if (audio_start is None or float(audio_start) == 0.0) and meta.get("audio_start_offset"):
+        try:
+            audio_start = float(meta["audio_start_offset"])
+        except (ValueError, TypeError):
+            pass
+
+    if (duration is None or float(duration) <= 0.0) and meta.get("duration_seconds"):
+        try:
+            duration = float(meta["duration_seconds"])
+        except (ValueError, TypeError):
+            pass
+
+    if (not audio_url or audio_url.lower() in _EMPTY_PARAM_VALUES) and meta.get("separate_audio_url"):
+        audio_url = meta["separate_audio_url"]
+    if include_download_audio_fallback and (not audio_url or audio_url.lower() in _EMPTY_PARAM_VALUES) and meta.get("download_url_audio"):
+        audio_url = meta["download_url_audio"]
+
+    return meta, audio_url, audio_start, duration
+
+
+def _persist_cookie_file(cookie_str: str):
+    """Writes validated Netscape cookies to disk."""
+    netscape_data = convert_to_netscape_content(cookie_str)
+    with open(COOKIE_FILE_PATH, "w", encoding="utf-8") as f:
+        f.write(netscape_data)
+
+
+def _clear_cookie_file() -> bool:
+    """Removes cookies.txt if present; returns True if a file was removed."""
+    if os.path.exists(COOKIE_FILE_PATH):
+        try:
+            os.remove(COOKIE_FILE_PATH)
+            return True
+        except OSError:
+            pass
+    return False
+
+
+def _prune_preview_cache(temp_dir: str, max_files: int = 20):
+    """Keeps cached preview MP4s bounded to prevent ephemeral disk growth."""
+    try:
+        files = glob.glob(os.path.join(temp_dir, "clipown_prev_*.mp4"))
+        if len(files) > max_files:
+            files.sort(key=os.path.getmtime)
+            for old_file in files[:-max_files]:
+                try:
+                    os.remove(old_file)
+                except OSError:
+                    pass
+    except Exception:
+        pass
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
@@ -110,9 +227,7 @@ raw_env_cookie = (os.environ.get("INSTAGRAM_COOKIE", "") or os.environ.get("INST
 if raw_env_cookie and is_valid_instagram_cookie(raw_env_cookie):
     ACTIVE_COOKIE = raw_env_cookie
     try:
-        netscape_data = convert_to_netscape_content(ACTIVE_COOKIE)
-        with open(COOKIE_FILE_PATH, "w", encoding="utf-8") as f:
-            f.write(netscape_data)
+        _persist_cookie_file(ACTIVE_COOKIE)
         print("Loaded authenticated Instagram cookie from environment variable.")
     except Exception as e:
         print(f"Failed to initialize Instagram cookie from environment: {e}")
@@ -123,8 +238,8 @@ else:
             with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
                 c_content = f.read()
             if not is_valid_instagram_cookie(c_content):
-                os.remove(COOKIE_FILE_PATH)
-                print("Cleaned up invalid cookie file lacking sessionid.")
+                if _clear_cookie_file():
+                    print("Cleaned up invalid cookie file lacking sessionid.")
         except Exception:
             pass
 
@@ -178,9 +293,7 @@ async def fetch_info(
         if not ACTIVE_COOKIE or ACTIVE_COOKIE != cookie_clean:
             ACTIVE_COOKIE = cookie_clean
             try:
-                netscape_data = convert_to_netscape_content(ACTIVE_COOKIE)
-                with open(COOKIE_FILE_PATH, "w", encoding="utf-8") as f:
-                    f.write(netscape_data)
+                _persist_cookie_file(ACTIVE_COOKIE)
             except Exception:
                 pass
     else:
@@ -188,7 +301,7 @@ async def fetch_info(
 
     # Basic Instagram URL validation
     ig_pattern = r"(?:https?:\/\/)?(?:www\.)?(?:instagram\.com)\/(?:share\/)?(?:p|reels?|tv|stories)\/([A-Za-z0-9_-]+)"
-    if not re.search(ig_pattern, clean_url) and "instagram.com" not in clean_url:
+    if not _is_instagram_hostname(clean_url) and not re.search(ig_pattern, clean_url, re.IGNORECASE):
         return JSONResponse(
             status_code=400,
             content={
@@ -203,11 +316,7 @@ async def fetch_info(
     # If the session was rejected or expired by Instagram, immediately clean up active credentials
     if result.get("session_expired"):
         ACTIVE_COOKIE = ""
-        if os.path.exists(COOKIE_FILE_PATH):
-            try:
-                os.remove(COOKIE_FILE_PATH)
-            except OSError:
-                pass
+        _clear_cookie_file()
         return JSONResponse(status_code=401, content=result)
 
     return JSONResponse(content=result)
@@ -233,37 +342,21 @@ async def download_media(
         raise HTTPException(status_code=400, detail="Invalid media download URL.")
 
     # Auto-resolve clip duration, offset, and separate audio stream from server registry
-    meta = get_media_meta(shortcode) or get_media_meta(clean_url) or {}
-    if (audio_start is None or float(audio_start) == 0.0) and meta.get('audio_start_offset'):
-        try:
-            audio_start = float(meta['audio_start_offset'])
-        except (ValueError, TypeError):
-            pass
-
-    if (duration is None or float(duration) <= 0.0) and meta.get('duration_seconds'):
-        try:
-            duration = float(meta['duration_seconds'])
-        except (ValueError, TypeError):
-            pass
-
-    if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('separate_audio_url'):
-        audio_url = meta['separate_audio_url']
-    if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('download_url_audio'):
-        audio_url = meta['download_url_audio']
+    meta, audio_url, audio_start, duration = _resolve_clip_metadata(
+        shortcode, clean_url, audio_url, audio_start, duration, include_download_audio_fallback=True
+    )
 
     # 1. Audio Download Request (extract authentic MP3)
     if media_type.lower() == "audio" or filename.lower().endswith(".mp3"):
         target_audio = clean_url
-        if (not target_audio or target_audio.lower() in ["none", "null", "undefined", "#"]) and meta.get('download_url_audio'):
+        if (not target_audio or target_audio.lower() in (_EMPTY_PARAM_VALUES | {"#"})) and meta.get('download_url_audio'):
             target_audio = meta['download_url_audio']
         if not target_audio or not is_safe_remote_url(target_audio):
             raise HTTPException(
                 status_code=400,
                 detail="Instagram restricted the audio stream for this Reel on guest cloud requests. Please add your Instagram session cookie in Settings to download audio."
             )
-        safe_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', filename)
-        if not safe_filename.endswith(".mp3"):
-            safe_filename += ".mp3"
+        safe_filename = _sanitize_filename(filename, ".mp3")
         try:
             mp3_path = extract_mp3_audio(target_audio, start_time=audio_start, duration=duration)
             background_tasks.add_task(safe_remove_file, mp3_path)
@@ -271,11 +364,7 @@ async def download_media(
                 mp3_path,
                 media_type="audio/mpeg",
                 filename=safe_filename,
-                headers={
-                    "Content-Disposition": f'attachment; filename="{safe_filename}"',
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
-                }
+                headers=_attachment_headers(safe_filename),
             )
         except NoAudioStreamError:
             raise HTTPException(
@@ -293,12 +382,10 @@ async def download_media(
 
     # 2. Video Download with separate audio stream (mux DASH video + audio)
     valid_audio = audio_url.strip() if (isinstance(audio_url, str) and audio_url.strip()) else None
-    if valid_audio and (valid_audio.lower() in ["none", "null", "undefined", clean_url.lower()] or not is_safe_remote_url(valid_audio)):
+    if valid_audio and (valid_audio.lower() in (_EMPTY_PARAM_VALUES | {clean_url.lower()}) or not is_safe_remote_url(valid_audio)):
         valid_audio = None
     if valid_audio:
-        safe_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', filename)
-        if not safe_filename.endswith(".mp4"):
-            safe_filename += ".mp4"
+        safe_filename = _sanitize_filename(filename, ".mp4")
         try:
             muxed_path = mux_video_audio(clean_url, valid_audio, audio_start=audio_start, duration=duration)
             background_tasks.add_task(safe_remove_file, muxed_path)
@@ -306,27 +393,20 @@ async def download_media(
                 muxed_path,
                 media_type="video/mp4",
                 filename=safe_filename,
-                headers={
-                    "Content-Disposition": f'attachment; filename="{safe_filename}"',
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
-                }
+                headers=_attachment_headers(safe_filename),
             )
         except Exception as e:
             print(f"Video and audio muxing error: {e}")
             if "dash" in clean_url.lower() or "vp09" in clean_url.lower() or "m367" in clean_url.lower():
                 raise HTTPException(status_code=500, detail=f"Failed to mux video and audio tracks: {str(e)}")
-            pass
 
     # 3. Progressive Video or Direct Streaming
+    req = None
     try:
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-            "Accept": "*/*",
-        }
-        req = requests.get(clean_url, stream=True, timeout=30, headers=headers)
-        
+        req = requests.get(clean_url, stream=True, timeout=30, headers=DEFAULT_STREAM_HEADERS)
+
         if req.status_code != 200:
+            req.close()
             raise HTTPException(status_code=req.status_code, detail="Media stream provider returned an error.")
 
         is_image = media_type.lower() == "image" or filename.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))
@@ -334,24 +414,20 @@ async def download_media(
         if not content_type or "octet-stream" in content_type:
             content_type = "image/jpeg" if is_image else "video/mp4"
 
-        safe_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', filename)
         if is_image:
-            if not safe_filename.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
-                safe_filename += '.jpg'
+            safe_filename = _sanitize_filename(filename, ".jpg", (".jpg", ".jpeg", ".png", ".webp"))
         else:
-            if not safe_filename.lower().endswith(('.mp4', '.mp3', '.m4a')):
-                safe_filename += '.mp4'
+            safe_filename = _sanitize_filename(filename, ".mp4", (".mp4", ".mp3", ".m4a"))
 
         def iterfile():
-            for chunk in req.iter_content(chunk_size=1024 * 64):
-                if chunk:
-                    yield chunk
+            try:
+                for chunk in req.iter_content(chunk_size=1024 * 64):
+                    if chunk:
+                        yield chunk
+            finally:
+                req.close()
 
-        resp_headers = {
-            "Content-Disposition": f'attachment; filename="{safe_filename}"',
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
-        }
+        resp_headers = _attachment_headers(safe_filename)
         if "Content-Length" in req.headers:
             resp_headers["Content-Length"] = req.headers["Content-Length"]
 
@@ -363,6 +439,8 @@ async def download_media(
     except HTTPException:
         raise
     except Exception as e:
+        if req is not None:
+            req.close()
         raise HTTPException(status_code=500, detail=f"Failed to stream media: {str(e)}")
 
 @app.get("/api/stream")
@@ -384,73 +462,63 @@ async def stream_media_for_preview(
         raise HTTPException(status_code=400, detail="Invalid media URL.")
 
     # Auto-resolve clip duration, offset, and separate audio stream from server registry
-    meta = get_media_meta(shortcode) or get_media_meta(clean_url) or {}
-    if (audio_start is None or float(audio_start) == 0.0) and meta.get('audio_start_offset'):
-        try:
-            audio_start = float(meta['audio_start_offset'])
-        except (ValueError, TypeError):
-            pass
-
-    if (duration is None or float(duration) <= 0.0) and meta.get('duration_seconds'):
-        try:
-            duration = float(meta['duration_seconds'])
-        except (ValueError, TypeError):
-            pass
-
-    if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('separate_audio_url'):
-        audio_url = meta['separate_audio_url']
-    if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('download_url_audio'):
-        audio_url = meta['download_url_audio']
+    _, audio_url, audio_start, duration = _resolve_clip_metadata(
+        shortcode, clean_url, audio_url, audio_start, duration, include_download_audio_fallback=True
+    )
 
     # Check if audio stream should be muxed for synchronized preview sound
     valid_audio = audio_url.strip() if (isinstance(audio_url, str) and audio_url.strip()) else None
-    clean_audio = valid_audio if (valid_audio and valid_audio.lower() not in ["none", "null", "undefined", clean_url.lower()] and is_safe_remote_url(valid_audio)) else None
-    
+    clean_audio = (
+        valid_audio
+        if (valid_audio and valid_audio.lower() not in (_EMPTY_PARAM_VALUES | {clean_url.lower()}) and is_safe_remote_url(valid_audio))
+        else None
+    )
+
     if clean_audio:
-        import hashlib, shutil, tempfile
         cache_key = hashlib.md5((clean_url + clean_audio + str(audio_start) + str(duration)).encode()).hexdigest()[:16]
         temp_dir = tempfile.gettempdir()
         cached_preview = os.path.join(temp_dir, f"clipown_prev_{cache_key}.mp4")
-        
+
         if os.path.exists(cached_preview) and os.path.getsize(cached_preview) > 1000:
             return FileResponse(cached_preview, media_type="video/mp4", headers={"Access-Control-Allow-Origin": "*"})
-            
+
         try:
             muxed_file = mux_video_audio(clean_url, clean_audio, audio_start=audio_start, duration=duration)
             if os.path.exists(muxed_file) and os.path.getsize(muxed_file) > 1000:
                 try:
                     shutil.move(muxed_file, cached_preview)
+                    _prune_preview_cache(temp_dir)
                 except Exception:
                     cached_preview = muxed_file
                 return FileResponse(cached_preview, media_type="video/mp4", headers={"Access-Control-Allow-Origin": "*"})
         except Exception as e:
             print(f"Preview mux failed, falling back to direct stream: {e}")
 
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        "Accept": "*/*",
-    }
-    
+    headers = dict(DEFAULT_STREAM_HEADERS)
     range_header = request.headers.get("Range")
     if range_header:
         headers["Range"] = range_header
 
+    req = None
     try:
         req = requests.get(clean_url, stream=True, timeout=25, headers=headers)
-        
+
         response_headers = {
             "Content-Type": req.headers.get("Content-Type", "video/mp4"),
             "Accept-Ranges": "bytes",
             "Access-Control-Allow-Origin": "*",
         }
-        for h in ["Content-Range", "Content-Length"]:
+        for h in ("Content-Range", "Content-Length"):
             if h in req.headers:
                 response_headers[h] = req.headers[h]
 
         def iter_stream():
-            for chunk in req.iter_content(chunk_size=1024 * 64):
-                if chunk:
-                    yield chunk
+            try:
+                for chunk in req.iter_content(chunk_size=1024 * 64):
+                    if chunk:
+                        yield chunk
+            finally:
+                req.close()
 
         return StreamingResponse(
             iter_stream(),
@@ -459,6 +527,8 @@ async def stream_media_for_preview(
             media_type=response_headers["Content-Type"]
         )
     except Exception as e:
+        if req is not None:
+            req.close()
         raise HTTPException(status_code=500, detail=f"Streaming error: {str(e)}")
 
 @app.get("/api/trim-download")
@@ -486,15 +556,9 @@ async def trim_download_media(
         raise HTTPException(status_code=400, detail="Invalid start/end trim timestamps. End must be greater than start, and maximum trim duration is 600 seconds.")
 
     # Auto-resolve clip offset and separate audio stream from server registry
-    meta = get_media_meta(shortcode) or get_media_meta(clean_url) or {}
-    if (audio_start_offset is None or float(audio_start_offset) == 0.0) and meta.get('audio_start_offset'):
-        try:
-            audio_start_offset = float(meta['audio_start_offset'])
-        except (ValueError, TypeError):
-            pass
-
-    if (not audio_url or audio_url.lower() in ["none", "null", "undefined"]) and meta.get('separate_audio_url'):
-        audio_url = meta['separate_audio_url']
+    _, audio_url, audio_start_offset, _ = _resolve_clip_metadata(
+        shortcode, clean_url, audio_url, audio_start_offset, duration=None, include_download_audio_fallback=False
+    )
 
     valid_audio = audio_url.strip() if (isinstance(audio_url, str) and audio_url.strip()) else None
     if valid_audio and not is_safe_remote_url(valid_audio):
@@ -517,21 +581,13 @@ async def trim_download_media(
         is_video = (media_type.lower() == "video")
         ext = ".mp4" if is_video else ".mp3"
         content_type = "video/mp4" if is_video else "audio/mpeg"
-
-        # Safe output filename
-        safe_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', filename)
-        if not safe_filename.endswith(ext):
-            safe_filename += ext
+        safe_filename = _sanitize_filename(filename, ext)
 
         return FileResponse(
             trimmed_file,
             media_type=content_type,
             filename=safe_filename,
-            headers={
-                "Content-Disposition": f'attachment; filename="{safe_filename}"',
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
-            }
+            headers=_attachment_headers(safe_filename),
         )
     except Exception as e:
         err_msg = str(e)
@@ -573,11 +629,7 @@ async def save_cookie(payload: CookiePayload):
     
     if not cookie_str:
         ACTIVE_COOKIE = ""
-        if os.path.exists(COOKIE_FILE_PATH):
-            try:
-                os.remove(COOKIE_FILE_PATH)
-            except OSError:
-                pass
+        _clear_cookie_file()
         return {"success": True, "message": "Cookie cleared successfully!"}
 
     if not is_valid_instagram_cookie(cookie_str):
@@ -588,9 +640,7 @@ async def save_cookie(payload: CookiePayload):
 
     ACTIVE_COOKIE = cookie_str
     try:
-        netscape_data = convert_to_netscape_content(ACTIVE_COOKIE)
-        with open(COOKIE_FILE_PATH, "w", encoding="utf-8") as f:
-            f.write(netscape_data)
+        _persist_cookie_file(ACTIVE_COOKIE)
         return {"success": True, "message": "Cookie saved successfully! Requests are now authenticated with Instagram."}
     except Exception as e:
         return {"success": False, "message": str(e)}
@@ -637,7 +687,7 @@ async def download_carousel_zip(
                 safe_fn = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', item.filename.strip())
                 is_audio = item.media_type.lower() == "audio" or safe_fn.lower().endswith(('.mp3', '.m4a', '.aac'))
                 is_image = item.media_type.lower() == "image" or safe_fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp'))
-                
+
                 # Ensure correct extension
                 if is_audio:
                     if not safe_fn.lower().endswith(('.mp3', '.m4a')):
@@ -665,7 +715,7 @@ async def download_carousel_zip(
                 if item_audio and not is_safe_remote_url(item_audio):
                     item_audio = None
 
-                if not is_audio and not is_image and item_audio and item_audio.lower() not in ["none", "null", "undefined", item.url.lower()]:
+                if not is_audio and not is_image and item_audio and item_audio.lower() not in (_EMPTY_PARAM_VALUES | {item.url.lower()}):
                     try:
                         muxed = mux_video_audio(item.url, item_audio, audio_start=item.audio_start or 0.0, duration=item.duration)
                         if os.path.exists(muxed) and os.path.getsize(muxed) > 1000:
@@ -678,14 +728,10 @@ async def download_carousel_zip(
 
                 # 3. Direct fetch stream (image, audio, or progressive video)
                 try:
-                    headers = {
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-                        "Accept": "*/*",
-                    }
-                    r = requests.get(item.url, headers=headers, timeout=25)
-                    if r.status_code == 200 and len(r.content) > 100:
-                        zip_f.writestr(safe_fn, r.content)
-                        added_files += 1
+                    with requests.get(item.url, headers=DEFAULT_STREAM_HEADERS, timeout=25) as r:
+                        if r.status_code == 200 and len(r.content) > 100:
+                            zip_f.writestr(safe_fn, r.content)
+                            added_files += 1
                 except Exception as e:
                     print(f"Failed to fetch item {safe_fn} for zip: {e}")
     except Exception as err:
@@ -697,19 +743,13 @@ async def download_carousel_zip(
         raise HTTPException(status_code=400, detail="No accessible media items could be retrieved to build the ZIP.")
 
     background_tasks.add_task(safe_remove_file, zip_path)
-    safe_zip_filename = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', payload.zip_filename or "ClipOwn_Carousel.zip")
-    if not safe_zip_filename.lower().endswith('.zip'):
-        safe_zip_filename += '.zip'
+    safe_zip_filename = _sanitize_filename(payload.zip_filename or "ClipOwn_Carousel.zip", ".zip")
 
     return FileResponse(
         zip_path,
         media_type="application/zip",
         filename=safe_zip_filename,
-        headers={
-            "Content-Disposition": f'attachment; filename="{safe_zip_filename}"',
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Expose-Headers": "Content-Length, Content-Disposition"
-        }
+        headers=_attachment_headers(safe_zip_filename),
     )
 
 @app.get("/api/health")
@@ -726,26 +766,26 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
     clean_url = url.strip()
     if not clean_url or not is_safe_remote_url(clean_url):
         raise HTTPException(status_code=400, detail="Invalid image URL.")
-    
+
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "User-Agent": CHROME_USER_AGENT,
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
     }
     try:
-        req = requests.get(clean_url, headers=headers, timeout=8)
-        if req.status_code == 200 and req.content and len(req.content) > 100:
-            content_type = req.headers.get("Content-Type", "image/jpeg")
-            return Response(
-                content=req.content,
-                media_type=content_type,
-                headers={
-                    "Cache-Control": "public, max-age=86400",
-                    "Access-Control-Allow-Origin": "*"
-                }
-            )
+        with requests.get(clean_url, headers=headers, timeout=8) as req:
+            if req.status_code == 200 and req.content and len(req.content) > 100:
+                content_type = req.headers.get("Content-Type", "image/jpeg")
+                return Response(
+                    content=req.content,
+                    media_type=content_type,
+                    headers={
+                        "Cache-Control": "public, max-age=86400",
+                        "Access-Control-Allow-Origin": "*"
+                    }
+                )
     except Exception:
         pass
-    
+
     # Graceful SVG avatar fallback (Instagram gradient with user silhouette)
     svg_fallback = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">'
@@ -774,12 +814,14 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
 @app.get("/api/system-diag")
 async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb-l/")):
     """Diagnostic endpoint to inspect FFmpeg, direct API data, curl-cffi, and yt-dlp formats for any Reel."""
-    if not url or not is_safe_remote_url(url) or "instagram.com" not in url:
+    if not url or not is_safe_remote_url(url) or not _is_instagram_hostname(url):
         url = "https://www.instagram.com/reel/DbUlcPTTb-l/"
-    import subprocess, yt_dlp, imageio_ffmpeg, xml.etree.ElementTree as ET
+    import subprocess
+    import yt_dlp
+    import imageio_ffmpeg
     exe = ensure_ffmpeg()
     raw_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    
+
     try:
         ver_res = subprocess.run([exe, "-version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
         ffmpeg_ver = ver_res.stdout.splitlines()[0] if ver_res.returncode == 0 else f"Error: {ver_res.stderr}"
@@ -793,8 +835,7 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
             with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
                 content = f.read()
             if not is_valid_instagram_cookie(content):
-                os.remove(COOKIE_FILE_PATH)
-                cookie_purged = True
+                cookie_purged = _clear_cookie_file()
         except Exception:
             pass
 
@@ -853,7 +894,7 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
                 'acodec': f.get('acodec'),
                 'format_note': f.get('format_note'),
                 'url_snippet': f.get('url', '').split('?')[0][-35:] if f.get('url') else None
-            } for f in info.get('formats', [])]
+            } for f in (info.get('formats') or [])]
             raw_manifest = info.get('video_dash_manifest') or ''
             has_audio_in_manifest = 'audio' in raw_manifest.lower()
             manifest_len = len(raw_manifest)
@@ -875,9 +916,10 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
     extract_diag = None
     try:
         extract_diag = extract_instagram_media(url, cookie_string=ACTIVE_COOKIE)
-        for k in list(extract_diag.keys()):
-            if 'url' in k and extract_diag[k]:
-                extract_diag[k] = extract_diag[k][:90] + "..."
+        if isinstance(extract_diag, dict):
+            for k in list(extract_diag.keys()):
+                if 'url' in k and isinstance(extract_diag[k], str) and extract_diag[k]:
+                    extract_diag[k] = extract_diag[k][:90] + "..."
     except Exception as e:
         extract_diag = f"Extract exception: {str(e)}"
 

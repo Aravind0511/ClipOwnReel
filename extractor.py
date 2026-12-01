@@ -7,7 +7,10 @@ import sys
 import os
 import re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from collections import OrderedDict
+import json
 import tempfile
+import urllib.parse
 import uuid
 import xml.etree.ElementTree as ET
 import requests
@@ -20,14 +23,16 @@ try:
     CHROME_IMPERSONATE_TARGET = ImpersonateTarget.from_str('chrome')
 except Exception:
     CHROME_IMPERSONATE_TARGET = None
-import json
 import yt_dlp
-from ffmpeg_utils import ensure_ffmpeg
+from ffmpeg_utils import CHROME_USER_AGENT, ensure_ffmpeg
 
 COOKIE_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
+DEFAULT_FALLBACK_THUMBNAIL = "https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800&auto=format&fit=crop&q=80"
+_INVALID_COOKIE_VALUES = {"false", "none", "null", "undefined", ""}
+_SHORTCODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 BROWSER_HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    'User-Agent': CHROME_USER_AGENT,
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
     'Accept-Language': 'en-US,en;q=0.9',
     'Sec-Fetch-Mode': 'navigate',
@@ -36,8 +41,21 @@ BROWSER_HEADERS = {
     'Referer': 'https://www.instagram.com/',
 }
 
-# Global media metadata registry to auto-resolve clip offset and duration
-MEDIA_REGISTRY = {}
+# Bounded LRU metadata registry to auto-resolve clip offset and duration without memory leaks
+MAX_REGISTRY_ENTRIES = 1000
+MEDIA_REGISTRY = OrderedDict()
+
+
+def _registry_set(key: str, meta: dict):
+    """Inserts/updates a key in MEDIA_REGISTRY while enforcing the LRU size cap."""
+    if not key:
+        return
+    if key in MEDIA_REGISTRY:
+        MEDIA_REGISTRY.move_to_end(key)
+    MEDIA_REGISTRY[key] = meta
+    while len(MEDIA_REGISTRY) > MAX_REGISTRY_ENTRIES:
+        MEDIA_REGISTRY.popitem(last=False)
+
 
 def register_media_meta(shortcode: str, data: dict):
     """Registers media metadata so download, stream, and trim endpoints auto-resolve clip duration and offset."""
@@ -54,18 +72,19 @@ def register_media_meta(shortcode: str, data: dict):
         'separate_audio_url': data.get('separate_audio_url'),
     }
     if sc:
-        MEDIA_REGISTRY[sc] = meta
-    for key in ['download_url_audio', 'download_url_hd', 'download_url_sd', 'separate_audio_url']:
+        _registry_set(sc, meta)
+    for key in ('download_url_audio', 'download_url_hd', 'download_url_sd', 'separate_audio_url'):
         u = data.get(key)
         if u and isinstance(u, str) and len(u) > 10:
-            MEDIA_REGISTRY[u] = meta
+            _registry_set(u, meta)
             p = u.split('?')[0]
             if p:
-                MEDIA_REGISTRY[p] = meta
+                _registry_set(p, meta)
     if data.get('media_type') == 'carousel':
-        for item in data.get('items', []):
+        for item in (data.get('items') or []):
             if isinstance(item, dict):
                 register_media_meta(item.get('shortcode') or sc, item)
+
 
 def get_media_meta(identifier: str) -> dict:
     """Auto-resolves audio_start_offset, duration, and audio stream for a shortcode or media URL."""
@@ -73,14 +92,50 @@ def get_media_meta(identifier: str) -> dict:
         return {}
     clean_id = identifier.strip()
     if clean_id in MEDIA_REGISTRY:
+        MEDIA_REGISTRY.move_to_end(clean_id)
         return MEDIA_REGISTRY[clean_id]
     p = clean_id.split('?')[0]
     if p in MEDIA_REGISTRY:
+        MEDIA_REGISTRY.move_to_end(p)
         return MEDIA_REGISTRY[p]
     for k, v in MEDIA_REGISTRY.items():
         if k and len(k) > 15 and (k in clean_id or clean_id in k):
             return v
     return {}
+
+
+def _parse_cookie_dict(cookie_str: str) -> dict:
+    """Parses Netscape cookies, key=value pairs, or bare sessionid tokens into a dict."""
+    if not cookie_str or not isinstance(cookie_str, str):
+        return {}
+    cleaned = cookie_str.strip()
+    if not cleaned:
+        return {}
+
+    cookie_dict = {}
+    if "# Netscape" in cleaned:
+        for line in cleaned.splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = line.split()
+            if len(parts) >= 7:
+                cookie_dict[parts[5]] = parts[6].strip()
+        return cookie_dict
+
+    if "=" not in cleaned and "\t" not in cleaned and "\n" not in cleaned and len(cleaned) > 10:
+        return {"sessionid": cleaned}
+
+    for item in cleaned.split(";"):
+        item = item.strip()
+        if not item or "=" not in item:
+            continue
+        key, val = item.split("=", 1)
+        key, val = key.strip(), val.strip()
+        if key and val:
+            cookie_dict[key] = val
+    return cookie_dict
+
 
 def is_valid_instagram_cookie(cookie_str: str) -> bool:
     """Validates that a cookie string contains a genuine, non-empty Instagram sessionid."""
@@ -90,38 +145,39 @@ def is_valid_instagram_cookie(cookie_str: str) -> bool:
     if len(c) < 10:
         return False
 
-    # 1. Check Netscape HTTP Cookie File format
-    if "# Netscape" in c:
-        for line in c.splitlines():
-            line = line.strip()
-            if not line or line.startswith('#'):
-                continue
-            parts = line.split()
-            if len(parts) >= 7 and parts[5] == 'sessionid':
-                val = parts[6].strip()
-                if val and val.lower() not in ['false', 'none', 'null', 'undefined', ''] and len(val) >= 8:
-                    return True
+    # Bare sessionid token check (must look like <numeric_userid>:<token> or %3A)
+    if "=" not in c and "\t" not in c and "\n" not in c and "# Netscape" not in c:
+        if len(c) >= 15 and c.lower() not in _INVALID_COOKIE_VALUES and ("%3A" in c or ":" in c):
+            prefix = c.split("%3A")[0].split(":")[0]
+            return prefix.isdigit() and len(prefix) >= 5
         return False
 
-    # 2. Check key=value pairs (e.g. sessionid=...; ds_user_id=...)
-    if "sessionid" in c:
-        for part in c.split(';'):
-            part = part.strip()
-            if '=' in part:
-                k, v = part.split('=', 1)
-                if k.strip() == 'sessionid':
-                    val = v.strip()
-                    if val and val.lower() not in ['false', 'none', 'null', 'undefined', ''] and len(val) >= 8:
-                        return True
+    parsed = _parse_cookie_dict(c)
+    sess = (parsed.get("sessionid") or "").strip()
+    return bool(sess and sess.lower() not in _INVALID_COOKIE_VALUES and len(sess) >= 8)
 
-    # 3. Check raw sessionid token (e.g. 12345678%3A... or 12345678:...)
-    if '=' not in c and '\t' not in c and '\n' not in c and len(c) >= 15 and c.lower() not in ['false', 'none', 'null', 'undefined']:
-        if '%3A' in c or ':' in c:
-            prefix = c.split('%3A')[0].split(':')[0]
-            if prefix.isdigit() and len(prefix) >= 5:
-                return True
 
-    return False
+def _load_effective_cookie(cookie_string: str = None, purge_invalid_file: bool = False) -> str:
+    """Returns a validated cookie string from explicit input or cookies.txt, or None."""
+    effective = cookie_string
+    if not effective and os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
+        try:
+            with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
+                content = f.read().strip()
+            if is_valid_instagram_cookie(content):
+                effective = content
+            elif purge_invalid_file:
+                try:
+                    os.remove(COOKIE_FILE_PATH)
+                except OSError:
+                    pass
+        except Exception:
+            pass
+
+    if effective and not is_valid_instagram_cookie(effective):
+        return None
+    return effective
+
 
 def convert_to_netscape_content(cookie_str: str) -> str:
     """
@@ -131,33 +187,16 @@ def convert_to_netscape_content(cookie_str: str) -> str:
     cleaned = cookie_str.strip()
     if "# Netscape" in cleaned:
         if "ds_user_id" not in cleaned and "sessionid" in cleaned:
-            for line in cleaned.splitlines():
-                if "sessionid" in line:
-                    parts = line.strip().split()
-                    if len(parts) >= 7:
-                        sess_val = parts[6]
-                        user_id = sess_val.split('%3A')[0].split(':')[0]
-                        if user_id.isdigit():
-                            cleaned += f"\n.instagram.com\tTRUE\t/\tTRUE\t2147483647\tds_user_id\t{user_id}\n"
+            sess_val = _parse_cookie_dict(cleaned).get("sessionid", "")
+            user_id = sess_val.split("%3A")[0].split(":")[0]
+            if user_id.isdigit():
+                cleaned += f"\n.instagram.com\tTRUE\t/\tTRUE\t2147483647\tds_user_id\t{user_id}\n"
         return cleaned
 
-    if "=" not in cleaned and len(cleaned) > 10:
-        cleaned = f"sessionid={cleaned}"
-
-    cookie_dict = {}
-    for item in cleaned.split(";"):
-        item = item.strip()
-        if not item or "=" not in item:
-            continue
-        key, val = item.split("=", 1)
-        key = key.strip()
-        val = val.strip()
-        if key and val:
-            cookie_dict[key] = val
-
+    cookie_dict = _parse_cookie_dict(cleaned)
     if "sessionid" in cookie_dict and "ds_user_id" not in cookie_dict:
         sess_val = cookie_dict["sessionid"]
-        user_id = sess_val.split('%3A')[0].split(':')[0]
+        user_id = sess_val.split("%3A")[0].split(":")[0]
         if user_id.isdigit():
             cookie_dict["ds_user_id"] = user_id
 
@@ -169,41 +208,39 @@ def convert_to_netscape_content(cookie_str: str) -> str:
         lines.append(f".instagram.com\tTRUE\t/\tTRUE\t2147483647\t{k}\t{v}\n")
     return "".join(lines)
 
+
 def create_netscape_cookiefile(cookie_str: str) -> str:
     """
     Writes a temporary Netscape-formatted cookie file for yt-dlp.
     """
     content = convert_to_netscape_content(cookie_str)
-    temp_dir = tempfile.gettempdir()
-    cookie_path = os.path.join(temp_dir, f"clipown_cookie_{uuid.uuid4().hex[:8]}.txt")
+    cookie_path = os.path.join(tempfile.gettempdir(), f"clipown_cookie_{uuid.uuid4().hex[:8]}.txt")
     with open(cookie_path, "w", encoding="utf-8") as f:
         f.write(content)
     return cookie_path
 
+
 def shortcode_to_media_id(shortcode: str) -> str:
     """Converts an Instagram Base64-style shortcode to a numeric media ID."""
-    alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
     pk = 0
     for char in shortcode:
-        pk = pk * 64 + alphabet.index(char)
+        pk = pk * 64 + _SHORTCODE_ALPHABET.index(char)
     return str(pk)
+
 
 def decode_dash_manifest(raw_manifest: str) -> str:
     """Safely decodes raw DASH manifest strings from JSON or HTML escapes into valid XML."""
     if not raw_manifest or not isinstance(raw_manifest, str):
         return ""
-    # 1. json.loads with strict=False
     try:
         return json.loads(f'"{raw_manifest}"', strict=False)
     except Exception:
         pass
-    # 2. Unicode escape decoding
     try:
         return raw_manifest.encode('utf-8').decode('unicode_escape')
     except Exception:
         pass
-    # 3. Direct unescaping of JSON & XML character escapes
-    cleaned = (
+    return (
         raw_manifest.replace(r'\"', '"')
         .replace(r'\/', '/')
         .replace(r'\n', '\n')
@@ -215,7 +252,6 @@ def decode_dash_manifest(raw_manifest: str) -> str:
         .replace('&lt;', '<')
         .replace('&gt;', '>')
     )
-    return cleaned
 
 def parse_dash_manifest_streams(manifest_xml: str) -> tuple:
     """
@@ -543,31 +579,185 @@ def extract_audio_from_media_dict(item_dict: dict) -> dict:
         'audio_start_offset': audio_start_offset
     }
 
+def _default_avatar_url(author: str) -> str:
+    """Builds a fallback monogram avatar URL for creators."""
+    return f"https://ui-avatars.com/api/?name={requests.utils.quote(str(author or 'instagram_user'))}&background=e1306c&color=fff&size=128&bold=true"
+
+
+def _extract_user_info(item_dict: dict) -> tuple:
+    """Safely extracts (author, author_avatar) from an Instagram item dictionary."""
+    user = item_dict.get('user') if isinstance(item_dict, dict) else None
+    user = user if isinstance(user, dict) else {}
+    author = user.get('username') or user.get('full_name') or 'instagram_user'
+    hd_versions = user.get('hd_profile_pic_versions')
+    first_hd = hd_versions[0] if (isinstance(hd_versions, list) and hd_versions and isinstance(hd_versions[0], dict)) else {}
+    author_avatar = (
+        user.get('profile_pic_url')
+        or user.get('profile_pic_url_hd')
+        or (user.get('hd_profile_pic_url_info') or {}).get('url')
+        or first_hd.get('url')
+        or _default_avatar_url(author)
+    )
+    return author, author_avatar
+
+
+def _extract_caption_title(item_dict: dict, fallback: str = "") -> str:
+    """Safely extracts a single-line truncated caption title from an Instagram item."""
+    caption = item_dict.get('caption') if isinstance(item_dict, dict) else None
+    raw_title = caption.get('text', '') if isinstance(caption, dict) else ''
+    clean = re.sub(r'[\r\n]+', ' ', raw_title).strip()[:100] if raw_title else ''
+    return clean or fallback
+
+
+def _extract_best_image(item_dict: dict, fallback_url: str = '') -> tuple:
+    """Safely extracts (best_url, thumb_url, width, height) from image_versions2 candidates."""
+    img_v2 = (item_dict.get('image_versions2') or {}) if isinstance(item_dict, dict) else {}
+    cands = img_v2.get('candidates') or []
+    if cands:
+        cands_sorted = sorted(cands, key=lambda x: (x.get('width', 0) * x.get('height', 0)), reverse=True)
+        best_img = cands_sorted[0].get('url') or fallback_url
+        w = cands_sorted[0].get('width', 1080) or 1080
+        h = cands_sorted[0].get('height', 1080) or 1080
+        thumb = (cands_sorted[-1].get('url') if len(cands_sorted) > 1 else best_img) or best_img
+        return best_img, thumb, w, h
+    best_img = (item_dict.get('thumbnail') or item_dict.get('url') or fallback_url) if isinstance(item_dict, dict) else fallback_url
+    return best_img, best_img, 1080, 1080
+
+
+def _select_best_dash_audio(manifest: str) -> str:
+    """Parses an MPD manifest and returns the highest-bitrate DASH audio stream URL, if any."""
+    if not manifest:
+        return None
+    try:
+        xml_c = decode_dash_manifest(manifest)
+        a_streams, _ = parse_dash_manifest_streams(xml_c)
+        if a_streams:
+            a_streams.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
+            return a_streams[-1]['url']
+    except Exception:
+        pass
+    return None
+
+
+def _fetch_html_with_impersonation(url: str, cookies: dict = None, timeout: int = 12) -> str:
+    """Fetches Instagram page HTML using curl_cffi TLS impersonation with requests fallback."""
+    if curl_requests:
+        try:
+            r_c = curl_requests.get(
+                url,
+                impersonate="chrome",
+                cookies=cookies if cookies else None,
+                timeout=timeout,
+            )
+            if r_c.status_code == 200 and len(r_c.text) > 1000:
+                return r_c.text
+        except Exception:
+            pass
+    try:
+        with requests.get(url, headers=BROWSER_HEADERS, cookies=cookies if cookies else None, timeout=timeout) as r_p:
+            if r_p.status_code == 200:
+                return r_p.text
+    except Exception:
+        pass
+    return ""
+
+
+def _build_carousel_response(
+    shortcode: str,
+    title: str,
+    author: str,
+    author_avatar: str,
+    items_list: list,
+    direct_link: str,
+    source: str,
+    audio_info: dict,
+    fallback_thumb: str = '',
+) -> dict:
+    """Builds and registers a uniform carousel response payload."""
+    res = {
+        'success': True,
+        'is_mock': False,
+        'media_type': 'carousel',
+        'shortcode': shortcode,
+        'title': title or f'Instagram Carousel [{shortcode}]',
+        'author': author,
+        'author_avatar': author_avatar,
+        'thumbnail': items_list[0]['thumbnail'] if items_list else fallback_thumb,
+        'total_items': len(items_list),
+        'available_items': len([it for it in items_list if it.get('available')]),
+        'items': items_list,
+        'carousel_items': items_list,
+        'direct_link': direct_link,
+        'source': source,
+        'has_audio': bool(audio_info.get('has_audio')),
+        'download_url_audio': audio_info.get('download_url_audio'),
+        'separate_audio_url': audio_info.get('separate_audio_url'),
+        'audio_title': audio_info.get('audio_title', ''),
+        'audio_start_offset': audio_info.get('audio_start_offset', 0.0),
+    }
+    register_media_meta(shortcode, res)
+    return res
+
+
+def _build_image_response(
+    shortcode: str,
+    title: str,
+    author: str,
+    author_avatar: str,
+    best_img: str,
+    width: int,
+    height: int,
+    direct_link: str,
+    source: str,
+    audio_info: dict = None,
+) -> dict:
+    """Builds and registers a uniform single-image post response payload."""
+    img_audio = audio_info or {}
+    res = {
+        'success': True,
+        'is_mock': False,
+        'media_type': 'image',
+        'shortcode': shortcode,
+        'title': title or f'Instagram Post [{shortcode}]',
+        'author': author,
+        'author_avatar': author_avatar,
+        'thumbnail': best_img,
+        'image_url': best_img,
+        'download_url_hd': best_img,
+        'download_url_sd': best_img,
+        'filename': 'ClipOwn_Post.jpg',
+        'format': 'JPG (Original Quality)',
+        'resolution': f'{width} x {height}',
+        'size': '~ 2.5 MB',
+        'has_audio': bool(img_audio.get('has_audio', False)),
+        'download_url_audio': img_audio.get('download_url_audio'),
+        'separate_audio_url': img_audio.get('separate_audio_url'),
+        'audio_title': img_audio.get('audio_title', ''),
+        'audio_start_offset': img_audio.get('audio_start_offset', 0.0),
+        'duration': 'N/A',
+        'duration_seconds': 0.0,
+        'direct_link': direct_link,
+        'source': source,
+    }
+    register_media_meta(shortcode, res)
+    return res
+
+
 def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") -> dict:
-    is_video = bool(item.get('video_versions')) or item.get('media_type') == 2
+    versions = item.get('video_versions') or []
+    is_video = bool(versions) or item.get('media_type') == 2
     if is_video:
-        versions = item.get('video_versions', [])
         video_hd = versions[0].get('url') if versions else None
         video_sd = versions[-1].get('url') if versions else video_hd
         width = versions[0].get('width', 1080) if versions else 1080
         height = versions[0].get('height', 1920) if versions else 1920
-        cands = item.get('image_versions2', {}).get('candidates', [])
+        cands = (item.get('image_versions2') or {}).get('candidates') or []
         thumb = cands[0].get('url') if cands else None
         raw_dur = float(item.get('video_duration', 30.0) or 30.0)
         dur_str = format_duration(raw_dur)
 
-        dash_audio_url = None
         audio_offset = 0.0
-        manifest = item.get('video_dash_manifest', '')
-        if manifest:
-            try:
-                xml_c = decode_dash_manifest(manifest)
-                a_streams, _ = parse_dash_manifest_streams(xml_c)
-                if a_streams:
-                    a_streams.sort(key=lambda x: (x.get('tbr') or 0, x.get('abr') or 0))
-                    dash_audio_url = a_streams[-1]['url']
-            except Exception:
-                pass
+        dash_audio_url = _select_best_dash_audio(item.get('video_dash_manifest', ''))
 
         if not dash_audio_url:
             sub_a = extract_audio_from_media_dict(item)
@@ -593,18 +783,7 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
             available=bool(video_hd)
         )
     else:
-        cands = item.get('image_versions2', {}).get('candidates', [])
-        if cands:
-            cands_sorted = sorted(cands, key=lambda x: (x.get('width', 0) * x.get('height', 0)), reverse=True)
-            best_img = cands_sorted[0].get('url')
-            w = cands_sorted[0].get('width', 1080)
-            h = cands_sorted[0].get('height', 1080)
-            thumb = cands_sorted[-1].get('url') if len(cands_sorted) > 1 else best_img
-        else:
-            best_img = item.get('thumbnail') or item.get('url')
-            thumb = best_img
-            w, h = 1080, 1080
-
+        best_img, thumb, w, h = _extract_best_image(item)
         return create_media_item(
             index=index,
             media_type="image",
@@ -615,6 +794,7 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
             height=h,
             available=bool(best_img)
         )
+
 
 def extract_from_polaris_html(html_text: str) -> dict:
     """Extracts post/carousel product_info from Instagram web page scripts."""
@@ -632,6 +812,7 @@ def extract_from_polaris_html(html_text: str) -> dict:
     except Exception:
         return None
 
+
 def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
     """
     Directly queries Instagram's authenticated media info API.
@@ -642,59 +823,22 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
         return None
     raw_type, shortcode = match.group(1), match.group(2)
     media_type = 'reel' if raw_type.startswith('reel') else raw_type
+    if any(ch not in _SHORTCODE_ALPHABET for ch in shortcode):
+        return None
     media_id = shortcode_to_media_id(shortcode)
 
-    raw_cookie = ""
-    if cookie_string and len(cookie_string.strip()) > 10:
-        raw_cookie = cookie_string.strip()
-    elif os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
-        try:
-            with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
-                raw_cookie = f.read().strip()
-        except Exception:
-            pass
-
-    if not raw_cookie or not is_valid_instagram_cookie(raw_cookie):
+    raw_cookie = _load_effective_cookie(cookie_string)
+    if not raw_cookie:
         return None
 
-    sessionid = ""
-    ds_user_id = ""
-    csrftoken = ""
-
-    if "# Netscape" in raw_cookie:
-        for line in raw_cookie.splitlines():
-            line = line.strip()
-            if not line or line.startswith('#'):
-                continue
-            parts = line.split()
-            if len(parts) >= 7:
-                k, v = parts[5], parts[6]
-                if k == 'sessionid':
-                    sessionid = v
-                elif k == 'ds_user_id':
-                    ds_user_id = v
-                elif k == 'csrftoken':
-                    csrftoken = v
-    else:
-        if "=" not in raw_cookie and len(raw_cookie) > 10:
-            raw_cookie = f"sessionid={raw_cookie}"
-        for part in raw_cookie.split(";"):
-            part = part.strip()
-            if not part or "=" not in part:
-                continue
-            k, v = part.split("=", 1)
-            k, v = k.strip(), v.strip()
-            if k == 'sessionid':
-                sessionid = v
-            elif k == 'ds_user_id':
-                ds_user_id = v
-            elif k == 'csrftoken':
-                csrftoken = v
-
+    parsed_cookies = _parse_cookie_dict(raw_cookie)
+    sessionid = parsed_cookies.get('sessionid', '')
     if not sessionid:
         return None
 
-    if not ds_user_id and sessionid:
+    ds_user_id = parsed_cookies.get('ds_user_id', '')
+    csrftoken = parsed_cookies.get('csrftoken', '')
+    if not ds_user_id:
         user_id = sessionid.split('%3A')[0].split(':')[0]
         if user_id.isdigit():
             ds_user_id = user_id
@@ -706,126 +850,83 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
         cookies['csrftoken'] = csrftoken
 
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'User-Agent': CHROME_USER_AGENT,
         'X-IG-App-ID': '936619743392459',
         'X-ASBD-ID': '198387',
         'Accept': '*/*',
     }
 
-    for base_url in ['https://i.instagram.com/api/v1', 'https://www.instagram.com/api/v1']:
+    for base_url in ('https://i.instagram.com/api/v1', 'https://www.instagram.com/api/v1'):
         try:
-            r = requests.get(f'{base_url}/media/{media_id}/info/', headers=headers, cookies=cookies, timeout=12, allow_redirects=False)
-            loc = r.headers.get('Location', '').lower()
-            if r.status_code in [301, 302, 303, 307, 308] and ('login' in loc or 'checkpoint' in loc):
-                return {
-                    'success': False,
-                    'session_expired': True,
-                    'message': 'Instagram session expired or invalid. Please update your session.'
-                }
-            if r.status_code in [401, 403]:
-                return {
-                    'success': False,
-                    'session_expired': True,
-                    'message': 'Instagram session expired or invalid. Please update your session.'
-                }
-            if r.status_code == 200:
-                data = r.json()
-                msg = (data.get('message') or '').lower()
-                status = (data.get('status') or '').lower()
-                if msg in ['login_required', 'checkpoint_required'] or 'feedback_required' in msg or status == 'fail':
+            with requests.get(f'{base_url}/media/{media_id}/info/', headers=headers, cookies=cookies, timeout=12, allow_redirects=False) as r:
+                loc = r.headers.get('Location', '').lower()
+                if r.status_code in (301, 302, 303, 307, 308) and ('login' in loc or 'checkpoint' in loc):
                     return {
                         'success': False,
                         'session_expired': True,
                         'message': 'Instagram session expired or invalid. Please update your session.'
                     }
-                items = data.get('items', [])
+                if r.status_code in (401, 403):
+                    return {
+                        'success': False,
+                        'session_expired': True,
+                        'message': 'Instagram session expired or invalid. Please update your session.'
+                    }
+                if r.status_code != 200:
+                    continue
+                data = r.json()
+                msg = (data.get('message') or '').lower()
+                status = (data.get('status') or '').lower()
+                if msg in ('login_required', 'checkpoint_required') or 'feedback_required' in msg or status == 'fail':
+                    return {
+                        'success': False,
+                        'session_expired': True,
+                        'message': 'Instagram session expired or invalid. Please update your session.'
+                    }
+                items = data.get('items') or []
                 if not items:
                     continue
                 item = items[0]
 
-                user = item.get('user', {})
-                author = user.get('username') or user.get('full_name') or 'instagram_user'
-                author_avatar = (
-                    user.get('profile_pic_url')
-                    or user.get('profile_pic_url_hd')
-                    or (user.get('hd_profile_pic_url_info') or {}).get('url')
-                    or (user.get('hd_profile_pic_versions') or [{}])[0].get('url')
-                    or f"https://ui-avatars.com/api/?name={requests.utils.quote(author)}&background=e1306c&color=fff&size=128&bold=true"
-                )
-
-                caption = item.get('caption') or {}
-                raw_title = caption.get('text', '') if isinstance(caption, dict) else ''
-                clean_title = re.sub(r'[\r\n]+', ' ', raw_title).strip()[:100] if raw_title else ''
-
-                imgs = item.get('image_versions2', {}).get('candidates', [])
-                thumbnail = imgs[0].get('url') if imgs else 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800&auto=format&fit=crop&q=80'
+                author, author_avatar = _extract_user_info(item)
+                clean_title = _extract_caption_title(item, fallback='')
+                imgs = (item.get('image_versions2') or {}).get('candidates') or []
+                thumbnail = imgs[0].get('url') if imgs else DEFAULT_FALLBACK_THUMBNAIL
+                direct_link = f'https://www.instagram.com/{media_type}/{shortcode}/'
 
                 # 1. Carousel check
                 cm = item.get('carousel_media')
                 if cm or item.get('media_type') == 8:
-                    sub_items = cm or []
-                    items_list = [parse_product_media_dict(sub, index=i+1, shortcode=shortcode) for i, sub in enumerate(sub_items)]
+                    items_list = [parse_product_media_dict(sub, index=i + 1, shortcode=shortcode) for i, sub in enumerate(cm or [])]
                     carousel_audio = extract_audio_from_media_dict(item)
-                    res = {
-                        'success': True,
-                        'is_mock': False,
-                        'media_type': 'carousel',
-                        'shortcode': shortcode,
-                        'title': clean_title or f'Instagram Carousel [{shortcode}]',
-                        'author': author,
-                        'author_avatar': author_avatar,
-                        'thumbnail': items_list[0]['thumbnail'] if items_list else thumbnail,
-                        'total_items': len(items_list),
-                        'available_items': len([it for it in items_list if it.get('available')]),
-                        'items': items_list,
-                        'carousel_items': items_list,
-                        'direct_link': f'https://www.instagram.com/{media_type}/{shortcode}/',
-                        'source': 'instagram_direct_api',
-                        'has_audio': carousel_audio['has_audio'],
-                        'download_url_audio': carousel_audio['download_url_audio'],
-                        'separate_audio_url': carousel_audio['separate_audio_url'],
-                        'audio_title': carousel_audio['audio_title'],
-                        'audio_start_offset': carousel_audio['audio_start_offset']
-                    }
-                    register_media_meta(shortcode, res)
-                    return res
+                    return _build_carousel_response(
+                        shortcode=shortcode,
+                        title=clean_title,
+                        author=author,
+                        author_avatar=author_avatar,
+                        items_list=items_list,
+                        direct_link=direct_link,
+                        source='instagram_direct_api',
+                        audio_info=carousel_audio,
+                        fallback_thumb=thumbnail,
+                    )
 
                 # 2. Single Image check
                 if item.get('media_type') == 1 or (not item.get('video_versions') and item.get('image_versions2')):
-                    cands = item.get('image_versions2', {}).get('candidates', [])
-                    cands_sorted = sorted(cands, key=lambda x: (x.get('width', 0) * x.get('height', 0)), reverse=True) if cands else []
-                    best_img = cands_sorted[0].get('url') if cands_sorted else thumbnail
-                    w = cands_sorted[0].get('width', 1080) if cands_sorted else 1080
-                    h = cands_sorted[0].get('height', 1080) if cands_sorted else 1080
+                    best_img, _, w, h = _extract_best_image(item, fallback_url=thumbnail)
                     img_audio = extract_audio_from_media_dict(item)
-                    res = {
-                        'success': True,
-                        'is_mock': False,
-                        'media_type': 'image',
-                        'shortcode': shortcode,
-                        'title': clean_title or f'Instagram Post [{shortcode}]',
-                        'author': author,
-                        'author_avatar': author_avatar,
-                        'thumbnail': best_img,
-                        'image_url': best_img,
-                        'download_url_hd': best_img,
-                        'download_url_sd': best_img,
-                        'filename': 'ClipOwn_Post.jpg',
-                        'format': 'JPG (Original Quality)',
-                        'resolution': f'{w} x {h}',
-                        'size': '~ 2.5 MB',
-                        'has_audio': img_audio['has_audio'],
-                        'download_url_audio': img_audio['download_url_audio'],
-                        'separate_audio_url': img_audio['separate_audio_url'],
-                        'audio_title': img_audio['audio_title'],
-                        'audio_start_offset': img_audio['audio_start_offset'],
-                        'duration': 'N/A',
-                        'duration_seconds': 0.0,
-                        'direct_link': f'https://www.instagram.com/{media_type}/{shortcode}/',
-                        'source': 'instagram_direct_api'
-                    }
-                    register_media_meta(shortcode, res)
-                    return res
+                    return _build_image_response(
+                        shortcode=shortcode,
+                        title=clean_title,
+                        author=author,
+                        author_avatar=author_avatar,
+                        best_img=best_img,
+                        width=w,
+                        height=h,
+                        direct_link=direct_link,
+                        source='instagram_direct_api',
+                        audio_info=img_audio,
+                    )
 
                 # 3. Single Video / Reel
                 video_hd = None
@@ -868,7 +969,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                         except Exception:
                             pass
 
-                versions = item.get('video_versions', [])
+                versions = item.get('video_versions') or []
                 video_sd = versions[0].get('url') if versions else video_hd
                 if not video_hd and versions:
                     video_hd = versions[0].get('url')
@@ -883,7 +984,6 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                 music_url = music_asset.get('fast_start_progressive_download_url') or music_asset.get('progressive_download_url')
                 start_ms = music_consumption.get('audio_asset_start_time_in_ms', 0) or 0
 
-                # Also check original_sound_info for audio asset start time or stream URL
                 orig_sound = clips.get('original_sound_info') or {}
                 orig_consumption = orig_sound.get('consumption_info') or {}
                 if not start_ms:
@@ -914,23 +1014,6 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                     separate_audio_url = None
                     audio_start_offset = 0.0
 
-                user = item.get('user', {})
-                author = user.get('username') or user.get('full_name') or 'instagram_user'
-                author_avatar = (
-                    user.get('profile_pic_url')
-                    or user.get('profile_pic_url_hd')
-                    or (user.get('hd_profile_pic_url_info') or {}).get('url')
-                    or (user.get('hd_profile_pic_versions') or [{}])[0].get('url')
-                    or f"https://ui-avatars.com/api/?name={requests.utils.quote(author)}&background=e1306c&color=fff&size=128&bold=true"
-                )
-
-                caption = item.get('caption') or {}
-                raw_title = caption.get('text', '') if isinstance(caption, dict) else ''
-                clean_title = re.sub(r'[\r\n]+', ' ', raw_title).strip()[:100] if raw_title else f'Instagram Reel [{shortcode}]'
-
-                imgs = item.get('image_versions2', {}).get('candidates', [])
-                thumbnail = imgs[0].get('url') if imgs else 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800&auto=format&fit=crop&q=80'
-
                 raw_duration = float(item.get('video_duration', 30.0) or 30.0)
                 duration = format_duration(raw_duration)
 
@@ -958,7 +1041,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
                     'separate_audio_url': separate_audio_url,
                     'sd_audio_url': None,
                     'preview_url': video_sd,
-                    'direct_link': f'https://www.instagram.com/{media_type}/{shortcode}/',
+                    'direct_link': direct_link,
                     'source': 'instagram_direct_api'
                 }
                 register_media_meta(shortcode, res)
@@ -967,10 +1050,11 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
             continue
     return None
 
-def clean_instagram_url(url: str) -> str:
+
+def clean_instagram_url(url: str) -> tuple:
     """
     Sanitizes and normalizes an Instagram URL by stripping tracking queries.
-    e.g. https://www.instagram.com/reel/Dcp3JkzJTA6/?utm_source=... -> https://www.instagram.com/reel/Dcp3JkzJTA6/
+    e.g. https://www.instagram.com/reel/Dcp3JkzJTA6/?utm_source=... -> (https://www.instagram.com/reel/Dcp3JkzJTA6/, Dcp3JkzJTA6)
     """
     clean = url.strip()
     match = re.search(r"/(?:share/)?(reels?|p|tv|stories)/([A-Za-z0-9_-]+)", clean)
@@ -979,8 +1063,26 @@ def clean_instagram_url(url: str) -> str:
         media_type = 'reel' if raw_type.startswith('reel') else raw_type
         shortcode = match.group(2)
         return f"https://www.instagram.com/{media_type}/{shortcode}/", shortcode
-    # Fallback to stripping query params
     return clean.split('?')[0].rstrip('/') + '/', ""
+
+def _is_valid_instagram_domain(url: str) -> bool:
+    """Validates that the parsed hostname belongs strictly to Instagram."""
+    if not url or not isinstance(url, str):
+        return False
+    candidate = url.strip()
+    if not candidate.lower().startswith(('http://', 'https://')):
+        candidate = 'https://' + candidate
+    try:
+        host = (urllib.parse.urlparse(candidate).hostname or '').lower()
+        return (
+            host == 'instagram.com'
+            or host.endswith('.instagram.com')
+            or host == 'instagr.am'
+            or host.endswith('.instagr.am')
+        )
+    except Exception:
+        return False
+
 
 def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
     """
@@ -988,24 +1090,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
     This extracts the complete master audio stream containing the creator's speaking voice + synchronized BGM!
     """
     normalized_url, shortcode = clean_instagram_url(url)
-    effective_cookie = cookie_string
-    if not effective_cookie and os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
-        try:
-            with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
-                content = f.read().strip()
-                if is_valid_instagram_cookie(content):
-                    effective_cookie = content
-                else:
-                    try:
-                        os.remove(COOKIE_FILE_PATH)
-                    except OSError:
-                        pass
-        except Exception:
-            pass
-
-    if effective_cookie and not is_valid_instagram_cookie(effective_cookie):
-        effective_cookie = None
-
+    effective_cookie = _load_effective_cookie(cookie_string, purge_invalid_file=True)
     ffmpeg_bin = ensure_ffmpeg()
 
     # Pass 1: Try without cookies first (web player gets complete master audio track with voice + BGM)
@@ -1046,19 +1131,19 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                     if entries:
                         items_list = []
                         for i, e in enumerate(entries):
-                            if e.get('formats'):
-                                v_formats = e['formats']
-                                v_hd = v_formats[-1].get('url')
-                                v_sd = v_formats[0].get('url')
-                                w = v_formats[-1].get('width', 1080) or 1080
-                                h = v_formats[-1].get('height', 1920) or 1920
+                            e_formats = e.get('formats') or []
+                            if e_formats:
+                                v_hd = e_formats[-1].get('url')
+                                v_sd = e_formats[0].get('url')
+                                w = e_formats[-1].get('width', 1080) or 1080
+                                h = e_formats[-1].get('height', 1920) or 1920
                                 th = e.get('thumbnail')
                                 dur = format_duration(e.get('duration', 30.0))
                                 dur_sec = float(e.get('duration', 30.0) or 30.0)
-                                a_formats = [f for f in v_formats if str(f.get('format_id', '')).endswith('a') or (f.get('vcodec') == 'none' and f.get('acodec') != 'none')]
+                                a_formats = [f for f in e_formats if str(f.get('format_id', '')).endswith('a') or (f.get('vcodec') == 'none' and f.get('acodec') != 'none')]
                                 best_a = a_formats[-1]['url'] if a_formats else None
                                 items_list.append(create_media_item(
-                                    index=i+1,
+                                    index=i + 1,
                                     media_type="video",
                                     url=v_hd,
                                     thumbnail=th,
@@ -1077,7 +1162,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                                 thumbs = e.get('thumbnails') or []
                                 best_img = thumbs[-1].get('url') if thumbs else e.get('url')
                                 items_list.append(create_media_item(
-                                    index=i+1,
+                                    index=i + 1,
                                     media_type="image",
                                     url=best_img,
                                     thumbnail=best_img,
@@ -1086,69 +1171,48 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                                     height=1080,
                                     available=bool(best_img)
                                 ))
-                        title = info.get('title') or f"Instagram Carousel [{shortcode}]"
+                        title = re.sub(r'[\r\n]+', ' ', info.get('title') or f"Instagram Carousel [{shortcode}]").strip()[:100]
                         author = info.get('channel') or info.get('uploader') or 'instagram_user'
-                        carousel_audio = None
-                        for it in items_list:
-                            if it.get('has_audio') and it.get('download_url_audio'):
-                                carousel_audio = it['download_url_audio']
-                                break
-                        res = {
-                            "success": True,
-                            "is_mock": False,
-                            "media_type": "carousel",
-                            "shortcode": shortcode,
-                            "title": re.sub(r'[\r\n]+', ' ', title).strip()[:100],
-                            "author": author,
-                            "author_avatar": f"https://ui-avatars.com/api/?name={requests.utils.quote(str(author))}&background=e1306c&color=fff&size=128&bold=true",
-                            "thumbnail": items_list[0]['thumbnail'] if items_list else '',
-                            "total_items": len(items_list),
-                            "available_items": len([x for x in items_list if x.get('available')]),
-                            "items": items_list,
-                            "carousel_items": items_list,
-                            "direct_link": normalized_url,
-                            "source": "instagram_ytdlp",
-                            "has_audio": bool(carousel_audio),
-                            "download_url_audio": carousel_audio,
-                            "separate_audio_url": carousel_audio,
-                            "audio_title": "Carousel Audio" if carousel_audio else "",
-                            "audio_start_offset": 0.0
-                        }
-                        register_media_meta(shortcode, res)
-                        return res
+                        carousel_audio = next(
+                            (it['download_url_audio'] for it in items_list if it.get('has_audio') and it.get('download_url_audio')),
+                            None,
+                        )
+                        return _build_carousel_response(
+                            shortcode=shortcode,
+                            title=title,
+                            author=author,
+                            author_avatar=_default_avatar_url(author),
+                            items_list=items_list,
+                            direct_link=normalized_url,
+                            source="instagram_ytdlp",
+                            audio_info={
+                                "has_audio": bool(carousel_audio),
+                                "download_url_audio": carousel_audio,
+                                "separate_audio_url": carousel_audio,
+                                "audio_title": "Carousel Audio" if carousel_audio else "",
+                                "audio_start_offset": 0.0,
+                            },
+                        )
 
-                formats = info.get('formats', [])
+                formats = info.get('formats') or []
 
                 # B. Handle Single Image Post
                 if not formats and (info.get('thumbnails') or info.get('url')):
                     thumbs = info.get('thumbnails') or []
                     best_img = thumbs[-1].get('url') if thumbs else info.get('url')
-                    title = info.get('title') or f"Instagram Post [{shortcode}]"
+                    title = re.sub(r'[\r\n]+', ' ', info.get('title') or f"Instagram Post [{shortcode}]").strip()[:100]
                     author = info.get('channel') or info.get('uploader') or 'instagram_user'
-                    res = {
-                        "success": True,
-                        "is_mock": False,
-                        "media_type": "image",
-                        "shortcode": shortcode,
-                        "title": re.sub(r'[\r\n]+', ' ', title).strip()[:100],
-                        "author": author,
-                        "author_avatar": f"https://ui-avatars.com/api/?name={requests.utils.quote(str(author))}&background=e1306c&color=fff&size=128&bold=true",
-                        "thumbnail": best_img,
-                        "image_url": best_img,
-                        "download_url_hd": best_img,
-                        "download_url_sd": best_img,
-                        "filename": "ClipOwn_Post.jpg",
-                        "format": "JPG (Original Quality)",
-                        "resolution": "1080 x 1080",
-                        "size": "~ 2.5 MB",
-                        "has_audio": False,
-                        "duration": "N/A",
-                        "duration_seconds": 0.0,
-                        "direct_link": normalized_url,
-                        "source": "instagram_ytdlp"
-                    }
-                    register_media_meta(shortcode, res)
-                    return res
+                    return _build_image_response(
+                        shortcode=shortcode,
+                        title=title,
+                        author=author,
+                        author_avatar=_default_avatar_url(author),
+                        best_img=best_img,
+                        width=1080,
+                        height=1080,
+                        direct_link=normalized_url,
+                        source="instagram_ytdlp",
+                    )
 
             # 1. Dedicated audio streams (master audio with speaking voice + mixed BGM)
             audio_formats = [
@@ -1163,7 +1227,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             progressive_formats = [
                 f for f in formats
                 if f.get('url') and (
-                    str(f.get('format_id', '')) in ['0', '1', '2', '3']
+                    str(f.get('format_id', '')) in ('0', '1', '2', '3')
                     or 'progressive' in f.get('url', '').lower()
                     or (f.get('format_note') != 'DASH video' and not str(f.get('format_id', '')).endswith(('v', 'a')))
                 )
@@ -1181,7 +1245,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 if f.get('url') and (
                     str(f.get('format_id', '')).endswith('v')
                     or f.get('format_note') == 'DASH video'
-                    or (f.get('acodec') == 'none' and f.get('vcodec') and f.get('vcodec') != 'none' and str(f.get('format_id', '')) not in ['0', '1', '2', '3'])
+                    or (f.get('acodec') == 'none' and f.get('vcodec') and f.get('vcodec') != 'none' and str(f.get('format_id', '')) not in ('0', '1', '2', '3'))
                 )
             ]
 
@@ -1189,32 +1253,8 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             # If yt-dlp did not extract dedicated audio, fallback to direct MPD XML extraction from HTML
             if not audio_formats and not progressive_audio_formats:
                 try:
-                    html_text = ""
-                    c_cookies = {}
-                    if cookie_try and is_valid_instagram_cookie(cookie_try):
-                        for part in cookie_try.split(';'):
-                            if '=' in part:
-                                ck, cv = part.strip().split('=', 1)
-                                c_cookies[ck.strip()] = cv.strip()
-                    if curl_requests:
-                        try:
-                            r_curl = curl_requests.get(
-                                normalized_url,
-                                impersonate="chrome",
-                                cookies=c_cookies if c_cookies else None,
-                                timeout=15
-                            )
-                            if r_curl.status_code == 200 and len(r_curl.text) > 1000:
-                                html_text = r_curl.text
-                        except Exception:
-                            pass
-                    if not html_text:
-                        try:
-                            r_page = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
-                            if r_page.status_code == 200:
-                                html_text = r_page.text
-                        except Exception:
-                            pass
+                    c_cookies = _parse_cookie_dict(cookie_try) if (cookie_try and is_valid_instagram_cookie(cookie_try)) else {}
+                    html_text = _fetch_html_with_impersonation(normalized_url, cookies=c_cookies or None, timeout=15)
 
                     if html_text:
                         # 1. Parse video_dash_manifest for dedicated master audio track
@@ -1266,9 +1306,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 if f.get('url') and (f.get('vcodec') != 'none' or 'v' in str(f.get('format_id', '')))
             ]
 
-            # Determine best audio URL:
-            # 1. Dedicated master audio stream (contains voice + BGM!) is highest priority!
-            # 2. Progressive format URL ONLY if acodec is genuinely present and not 'none'
+            # Determine best audio URL
             if audio_formats:
                 best_audio_url = audio_formats[-1]['url']
                 has_dedicated_audio = True
@@ -1292,11 +1330,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 video_hd = progressive_formats[-1]['url']
                 hd_height = progressive_formats[-1].get('height') or 720
                 hd_width = progressive_formats[-1].get('width') or 1280
-                # If progressive format lacks audio, but we have dedicated master audio, attach it for muxing!
-                if has_dedicated_audio and not progressive_audio_formats:
-                    separate_audio_url = best_audio_url
-                else:
-                    separate_audio_url = None
+                separate_audio_url = best_audio_url if (has_dedicated_audio and not progressive_audio_formats) else None
             elif any_video_formats:
                 video_hd = any_video_formats[-1]['url']
                 hd_height = any_video_formats[-1].get('height') or 720
@@ -1316,9 +1350,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             else:
                 video_sd = video_hd
 
-            # If SD video lacks audio, but we have dedicated audio stream, set sd_audio_url
             sd_audio_url = best_audio_url if (has_dedicated_audio and not progressive_audio_formats) else None
-
             preview_url = video_sd or video_hd
 
             title = info.get('title') or info.get('description') or f"Instagram Reel [{shortcode}]"
@@ -1341,7 +1373,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 "shortcode": shortcode,
                 "title": title,
                 "author": author,
-                "author_avatar": f"https://ui-avatars.com/api/?name={requests.utils.quote(str(author))}&background=e1306c&color=fff&size=128&bold=true",
+                "author_avatar": _default_avatar_url(author),
                 "thumbnail": thumbnail,
                 "duration": duration,
                 "duration_seconds": max(1.0, round(raw_duration, 1)),
@@ -1370,7 +1402,6 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
             return res
         except Exception as e:
             last_error = e
-            # If cookie attempt failed with JSONDecodeError or anything, return the successful first pass!
             if first_pass_res:
                 register_media_meta(shortcode, first_pass_res)
                 return first_pass_res
@@ -1382,97 +1413,48 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
                 except OSError:
                     pass
 
-    # If all passes completed and we had a valid first pass result, return it!
     if first_pass_res:
         register_media_meta(shortcode, first_pass_res)
         return first_pass_res
 
     # Before failing, attempt Polaris web extraction for carousels, image posts, or videos
     try:
-        page_html = ""
-        if curl_requests:
-            try:
-                r_c = curl_requests.get(normalized_url, impersonate="chrome", timeout=12)
-                if r_c.status_code == 200 and len(r_c.text) > 1000:
-                    page_html = r_c.text
-            except Exception:
-                pass
-        if not page_html:
-            r_p = requests.get(normalized_url, headers=BROWSER_HEADERS, timeout=12)
-            if r_p.status_code == 200:
-                page_html = r_p.text
-
+        page_html = _fetch_html_with_impersonation(normalized_url, timeout=12)
         if page_html:
             prod = extract_from_polaris_html(page_html)
             if prod:
-                user = prod.get('user') or {}
-                author = user.get('username') or user.get('full_name') or 'instagram_user'
-                author_avatar = user.get('profile_pic_url') or f"https://ui-avatars.com/api/?name={requests.utils.quote(author)}&background=e1306c&color=fff&size=128&bold=true"
-                cap = prod.get('caption', {}).get('text') if isinstance(prod.get('caption'), dict) else ''
-                clean_title = re.sub(r'[\r\n]+', ' ', cap).strip()[:100] if cap else ''
+                author, author_avatar = _extract_user_info(prod)
+                clean_title = _extract_caption_title(prod, fallback='')
 
                 cm = prod.get('carousel_media')
                 if cm or prod.get('media_type') == 8:
-                    items_list = [parse_product_media_dict(sub, index=i+1, shortcode=shortcode) for i, sub in enumerate(cm or [])]
+                    items_list = [parse_product_media_dict(sub, index=i + 1, shortcode=shortcode) for i, sub in enumerate(cm or [])]
                     carousel_audio = extract_audio_from_media_dict(prod)
-                    res = {
-                        "success": True,
-                        "is_mock": False,
-                        "media_type": "carousel",
-                        "shortcode": shortcode,
-                        "title": clean_title or f"Instagram Carousel [{shortcode}]",
-                        "author": author,
-                        "author_avatar": author_avatar,
-                        "thumbnail": items_list[0]['thumbnail'] if items_list else '',
-                        "total_items": len(items_list),
-                        "available_items": len([x for x in items_list if x.get('available')]),
-                        "items": items_list,
-                        "carousel_items": items_list,
-                        "direct_link": normalized_url,
-                        "source": "instagram_polaris_web",
-                        "has_audio": carousel_audio['has_audio'],
-                        "download_url_audio": carousel_audio['download_url_audio'],
-                        "separate_audio_url": carousel_audio['separate_audio_url'],
-                        "audio_title": carousel_audio['audio_title'],
-                        "audio_start_offset": carousel_audio['audio_start_offset']
-                    }
-                    register_media_meta(shortcode, res)
-                    return res
+                    return _build_carousel_response(
+                        shortcode=shortcode,
+                        title=clean_title,
+                        author=author,
+                        author_avatar=author_avatar,
+                        items_list=items_list,
+                        direct_link=normalized_url,
+                        source="instagram_polaris_web",
+                        audio_info=carousel_audio,
+                    )
                 elif prod.get('media_type') == 1 or (not prod.get('video_versions') and prod.get('image_versions2')):
-                    cands = prod.get('image_versions2', {}).get('candidates', [])
-                    cands_sorted = sorted(cands, key=lambda x: (x.get('width', 0) * x.get('height', 0)), reverse=True) if cands else []
-                    best_img = cands_sorted[0].get('url') if cands_sorted else ''
-                    w = cands_sorted[0].get('width', 1080) if cands_sorted else 1080
-                    h = cands_sorted[0].get('height', 1080) if cands_sorted else 1080
+                    best_img, _, w, h = _extract_best_image(prod, fallback_url='')
                     img_audio = extract_audio_from_media_dict(prod)
-                    res = {
-                        "success": True,
-                        "is_mock": False,
-                        "media_type": "image",
-                        "shortcode": shortcode,
-                        "title": clean_title or f"Instagram Post [{shortcode}]",
-                        "author": author,
-                        "author_avatar": author_avatar,
-                        "thumbnail": best_img,
-                        "image_url": best_img,
-                        "download_url_hd": best_img,
-                        "download_url_sd": best_img,
-                        "filename": "ClipOwn_Post.jpg",
-                        "format": "JPG (Original Quality)",
-                        "resolution": f"{w} x {h}",
-                        "size": "~ 2.5 MB",
-                        "has_audio": img_audio['has_audio'],
-                        "download_url_audio": img_audio['download_url_audio'],
-                        "separate_audio_url": img_audio['separate_audio_url'],
-                        "audio_title": img_audio['audio_title'],
-                        "audio_start_offset": img_audio['audio_start_offset'],
-                        "duration": "N/A",
-                        "duration_seconds": 0.0,
-                        "direct_link": normalized_url,
-                        "source": "instagram_polaris_web"
-                    }
-                    register_media_meta(shortcode, res)
-                    return res
+                    return _build_image_response(
+                        shortcode=shortcode,
+                        title=clean_title,
+                        author=author,
+                        author_avatar=author_avatar,
+                        best_img=best_img,
+                        width=w,
+                        height=h,
+                        direct_link=normalized_url,
+                        source="instagram_polaris_web",
+                        audio_info=img_audio,
+                    )
                 elif prod.get('video_versions'):
                     single_v = parse_product_media_dict(prod, index=1, shortcode=shortcode)
                     res = {
@@ -1507,15 +1489,16 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
         pass
 
     err_text = str(last_error) if last_error else "Unknown error"
-    if effective_cookie and any(term in err_text.lower() for term in ["login", "checkpoint", "unauthorized", "expecting value in ''"]):
+    err_lower = err_text.lower()
+    if effective_cookie and any(term in err_lower for term in ("login", "checkpoint", "unauthorized", "expecting value in ''")):
         return {
             "success": False,
             "session_expired": True,
             "message": "Instagram session expired or invalid. Please update your session."
         }
-    elif "jsondecodeerror" in err_text.lower() or "expecting value in ''" in err_text.lower() or "empty media response" in err_text.lower():
+    if "jsondecodeerror" in err_lower or "expecting value in ''" in err_lower or "empty media response" in err_lower:
         msg = "Instagram temporarily restricted access for this post on unauthenticated requests. Please add an Instagram session cookie in Settings to download."
-    elif "login" in err_text.lower() or "private" in err_text.lower():
+    elif "login" in err_lower or "private" in err_lower:
         msg = "This Instagram video is restricted or from a private account. Please add your session cookie in Settings to download."
     else:
         msg = f"Failed to extract media: {err_text.splitlines()[-1] if err_text else 'Unknown error'}"
@@ -1533,26 +1516,14 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
     Prioritizes full master audio stream extraction (speaking voice + mixed BGM)
     via web manifest, with authenticated direct API fallback for gated/private posts.
     """
-    if not url or "instagram.com" not in str(url).lower():
+    if not _is_valid_instagram_domain(url):
         return {
             "success": False,
             "message": "Invalid Instagram URL. Only Instagram links are supported."
         }
 
     normalized_url, shortcode = clean_instagram_url(url)
-
-    effective_cookie = cookie_string
-    if not effective_cookie and os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
-        try:
-            with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
-                content = f.read().strip()
-                if is_valid_instagram_cookie(content):
-                    effective_cookie = content
-        except Exception:
-            pass
-
-    if effective_cookie and not is_valid_instagram_cookie(effective_cookie):
-        effective_cookie = None
+    effective_cookie = _load_effective_cookie(cookie_string)
 
     # 1. First, check direct authenticated API if cookies are available (retrieves HD profile pic, caption, etc.)
     direct_res = None
@@ -1566,18 +1537,16 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
 
     # If direct_res found carousel, image, or authentic master DASH audio stream:
     if direct_res and direct_res.get('success'):
-        if direct_res.get('media_type') in ['carousel', 'image'] or direct_res.get('dash_audio_url'):
+        if direct_res.get('media_type') in ('carousel', 'image') or direct_res.get('dash_audio_url'):
             register_media_meta(shortcode, direct_res)
             return direct_res
 
     # 2. Extract via yt-dlp:
-    # yt-dlp extracts the web DASH manifest which contains the complete rendered master audio stream
-    # with the creator's speaking voice + synchronized BGM!
     yt_res = extract_via_ytdlp(normalized_url, effective_cookie)
     if yt_res and yt_res.get('session_expired'):
         return yt_res
-    if yt_res and yt_res.get('success') and (yt_res.get('has_audio') or yt_res.get('media_type') in ['carousel', 'image']):
-        # If direct_res had authentic metadata (HD avatar, real username, exact duration), attach to yt_res
+    if yt_res and yt_res.get('success') and (yt_res.get('has_audio') or yt_res.get('media_type') in ('carousel', 'image')):
+        # Attach authentic creator metadata & exact duration from direct_res if available
         if direct_res and direct_res.get('success'):
             if direct_res.get('author_avatar') and direct_res['author_avatar'].startswith('http'):
                 yt_res['author_avatar'] = direct_res['author_avatar']
@@ -1590,8 +1559,7 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
         register_media_meta(shortcode, yt_res)
         return yt_res
 
-    # 3. If yt-dlp failed (e.g. login required, rate limit, private reel) or lacked audio:
-    # fall back to direct_res
+    # 3. If yt-dlp failed or lacked audio, fall back to direct_res
     if direct_res and direct_res.get('success'):
         register_media_meta(shortcode, direct_res)
         return direct_res

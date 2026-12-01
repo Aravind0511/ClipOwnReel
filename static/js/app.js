@@ -145,32 +145,51 @@ document.addEventListener('DOMContentLoaded', () => {
     // Current fetched media object
     let currentMedia = null;
 
+    function clearStoredCookieUI() {
+        localStorage.removeItem('clipown_ig_cookie');
+        if (cookieInput) {
+            cookieInput.value = '';
+            delete cookieInput.dataset.masked;
+        }
+    }
+
+    function setMaskedCookieUI() {
+        if (cookieInput) {
+            cookieInput.value = '••••••••••••••••••••';
+            cookieInput.dataset.masked = 'true';
+        }
+    }
+
+    function buildMediaQuery(basePath, { url, filename, mediaType, shortcode, audioUrl, audioStart, audioStartOffset, duration, start, end } = {}) {
+        const params = new URLSearchParams();
+        if (url != null) params.set('url', url);
+        if (start != null) params.set('start', start);
+        if (end != null) params.set('end', end);
+        if (filename != null) params.set('filename', filename);
+        if (mediaType != null) params.set('media_type', mediaType);
+        params.set('shortcode', shortcode || '');
+        if (audioUrl) params.set('audio_url', audioUrl);
+        if (audioStart != null) params.set('audio_start', audioStart);
+        if (audioStartOffset != null) params.set('audio_start_offset', audioStartOffset);
+        if (duration != null) params.set('duration', duration);
+        return `${basePath}?${params.toString()}`;
+    }
+
     // Load saved cookie preference & auto-sync to backend
     const savedCookie = localStorage.getItem('clipown_ig_cookie');
     if (savedCookie) {
         const isValidCookie = (savedCookie.includes('sessionid') || (!savedCookie.includes('=') && savedCookie.trim().length > 15));
         if (!isValidCookie) {
-            localStorage.removeItem('clipown_ig_cookie');
-            if (cookieInput) {
-                cookieInput.value = '';
-                delete cookieInput.dataset.masked;
-            }
+            clearStoredCookieUI();
         } else {
-            if (cookieInput) {
-                cookieInput.value = '••••••••••••••••••••';
-                cookieInput.dataset.masked = 'true';
-            }
+            setMaskedCookieUI();
             fetch(getEndpointUrl('/api/settings/cookie'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ cookie: savedCookie })
             }).then(res => res.json()).then(data => {
                 if (data && !data.success) {
-                    localStorage.removeItem('clipown_ig_cookie');
-                    if (cookieInput) {
-                        cookieInput.value = '';
-                        delete cookieInput.dataset.masked;
-                    }
+                    clearStoredCookieUI();
                 }
             }).catch(() => {});
         }
@@ -199,10 +218,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (type === 'success') iconName = 'check-circle';
         if (type === 'error') iconName = 'alert-circle';
 
-        toast.innerHTML = `
-            <i data-lucide="${iconName}"></i>
-            <span>${message}</span>
-        `;
+        const iconEl = document.createElement('i');
+        iconEl.setAttribute('data-lucide', iconName);
+        const textSpan = document.createElement('span');
+        textSpan.textContent = message;
+
+        toast.appendChild(iconEl);
+        toast.appendChild(textSpan);
 
         container.appendChild(toast);
         if (window.lucide) window.lucide.createIcons({ root: toast });
@@ -276,8 +298,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // --------------------------------------------------------------------------
     function isInstagramUrl(url) {
         if (!url) return false;
-        const igRegex = /(?:https?:\/\/)?(?:www\.)?(?:instagram\.com)\/(?:share\/)?(?:p|reels?|tv|stories)\/([A-Za-z0-9_-]+)/i;
-        return igRegex.test(url) || url.includes('instagram.com');
+        const candidate = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+        try {
+            const host = new URL(candidate).hostname.toLowerCase();
+            return host === 'instagram.com' || host.endsWith('.instagram.com') || host === 'instagr.am' || host.endsWith('.instagr.am');
+        } catch (_) {
+            const igRegex = /(?:https?:\/\/)?(?:www\.)?(?:instagram\.com)\/(?:share\/)?(?:p|reels?|tv|stories)\/([A-Za-z0-9_-]+)/i;
+            return igRegex.test(url);
+        }
     }
 
     // --------------------------------------------------------------------------
@@ -315,14 +343,9 @@ document.addEventListener('DOMContentLoaded', () => {
         loadingState.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
-            const apiBase = window.location.hostname.includes('github.io') 
-                ? (localStorage.getItem('clipown_backend_url') || '') 
-                : '';
             const clientCookie = localStorage.getItem('clipown_ig_cookie') || '';
-            const apiUrl = apiBase 
-                ? `${apiBase.replace(/\/$/, '')}/api/fetch-info?url=${encodeURIComponent(url)}` 
-                : `/api/fetch-info?url=${encodeURIComponent(url)}`;
-            
+            const apiUrl = getEndpointUrl(`/api/fetch-info?url=${encodeURIComponent(url)}`);
+
             let mediaData = null;
             try {
                 const response = await fetch(apiUrl, {
@@ -330,11 +353,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 mediaData = await response.json();
                 if (response.status === 401 || (mediaData && mediaData.session_expired)) {
-                    localStorage.removeItem('clipown_ig_cookie');
-                    if (cookieInput) {
-                        cookieInput.value = '';
-                        delete cookieInput.dataset.masked;
-                    }
+                    clearStoredCookieUI();
                     const expiredMsg = (mediaData && mediaData.message) || 'Instagram session expired or invalid. Please update your session.';
                     showToast(expiredMsg, 'error', 6000);
                     if (settingsModal) settingsModal.classList.remove('hidden');
@@ -468,6 +487,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const firstThumb = firstItem.thumbnail || firstItem.image_url || data.thumbnail;
         if (previewThumbnail) {
             previewThumbnail.setAttribute('referrerpolicy', 'no-referrer');
+            previewThumbnail.style.cursor = '';
+            previewThumbnail.title = '';
             if (firstThumb) {
                 previewThumbnail.src = firstThumb;
                 previewThumbnail.classList.remove('hidden');
@@ -505,15 +526,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     carouselAudioPlayer.currentTime = 0;
                     carouselAudioPlayer.src = '';
                 }
-                if (btnCarouselAudioPreview) {
-                    btnCarouselAudioPreview.classList.remove('is-playing');
-                }
-                if (carouselAudioPreviewIcon) {
-                    carouselAudioPreviewIcon.setAttribute('data-lucide', 'play');
-                }
-                if (carouselAudioPreviewText) {
-                    carouselAudioPreviewText.textContent = 'Preview';
-                }
+                setCarouselAudioPlayingUI(false);
             } else {
                 carouselAudioSection.classList.add('hidden');
                 if (carouselAudioPlayer) {
@@ -577,6 +590,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (previewThumbnail) {
             previewThumbnail.setAttribute('referrerpolicy', 'no-referrer');
+            previewThumbnail.style.cursor = '';
+            previewThumbnail.title = '';
             if (data.thumbnail) {
                 previewThumbnail.src = data.thumbnail;
                 previewThumbnail.classList.remove('hidden');
@@ -595,9 +610,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btnDownloadAudio) btnDownloadAudio.classList.remove('hidden');
         if (btnDownloadImage) btnDownloadImage.classList.add('hidden');
 
-        // Show trimmer, hide carousel section
+        // Show trimmer, hide carousel sections
         if (trimToolSection) trimToolSection.classList.remove('hidden');
         if (carouselSection) carouselSection.classList.add('hidden');
+        if (carouselAudioSection) carouselAudioSection.classList.add('hidden');
 
         // Initialize Trimmer & Video Preview
         initTrimmer(data);
@@ -671,13 +687,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 if (isVideo) {
                     if (previewVideo) {
-                        const videoSource = item.video_url || item.url;
-                        const audioSource = item.separate_audio_url || item.download_url_audio;
-                        let streamEndpoint = `/api/stream?url=${encodeURIComponent(videoSource)}&shortcode=${encodeURIComponent(item.shortcode || currentMedia?.shortcode || '')}`;
-                        if (audioSource) streamEndpoint += `&audio_url=${encodeURIComponent(audioSource)}`;
-                        if (item.audio_start_offset != null) streamEndpoint += `&audio_start=${encodeURIComponent(item.audio_start_offset)}`;
-                        if (item.duration_seconds != null) streamEndpoint += `&duration=${encodeURIComponent(item.duration_seconds)}`;
-
+                        const streamEndpoint = buildMediaQuery('/api/stream', {
+                            url: item.video_url || item.url,
+                            shortcode: item.shortcode || currentMedia?.shortcode,
+                            audioUrl: item.separate_audio_url || item.download_url_audio,
+                            audioStart: item.audio_start_offset,
+                            duration: item.duration_seconds,
+                        });
                         previewVideo.src = getEndpointUrl(streamEndpoint);
                         previewVideo.classList.remove('hidden');
                         previewThumbnail.classList.add('hidden');
@@ -894,6 +910,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Carousel Audio Preview & Download Handlers
+    function setCarouselAudioPlayingUI(isPlaying) {
+        if (btnCarouselAudioPreview) {
+            btnCarouselAudioPreview.classList.toggle('is-playing', isPlaying);
+        }
+        if (carouselAudioPreviewIcon) {
+            carouselAudioPreviewIcon.setAttribute('data-lucide', isPlaying ? 'pause' : 'play');
+        }
+        if (carouselAudioPreviewText) {
+            carouselAudioPreviewText.textContent = isPlaying ? 'Pause' : 'Preview';
+        }
+        if (window.lucide && btnCarouselAudioPreview) {
+            window.lucide.createIcons({ root: btnCarouselAudioPreview });
+        }
+    }
+
     if (btnCarouselAudioPreview) {
         btnCarouselAudioPreview.addEventListener('click', () => {
             if (!currentMedia || !currentMedia.has_audio) return;
@@ -905,36 +936,20 @@ document.addEventListener('DOMContentLoaded', () => {
                     carouselAudioPlayer.src = audioSrc;
                 }
                 carouselAudioPlayer.play().then(() => {
-                    btnCarouselAudioPreview.classList.add('is-playing');
-                    if (carouselAudioPreviewIcon) carouselAudioPreviewIcon.setAttribute('data-lucide', 'pause');
-                    if (carouselAudioPreviewText) carouselAudioPreviewText.textContent = 'Pause';
-                    if (window.lucide) window.lucide.createIcons({ root: btnCarouselAudioPreview });
+                    setCarouselAudioPlayingUI(true);
                 }).catch(err => {
                     console.warn('Audio playback prevented or error:', err);
                 });
             } else {
                 carouselAudioPlayer.pause();
-                btnCarouselAudioPreview.classList.remove('is-playing');
-                if (carouselAudioPreviewIcon) carouselAudioPreviewIcon.setAttribute('data-lucide', 'play');
-                if (carouselAudioPreviewText) carouselAudioPreviewText.textContent = 'Preview';
-                if (window.lucide) window.lucide.createIcons({ root: btnCarouselAudioPreview });
+                setCarouselAudioPlayingUI(false);
             }
         });
     }
 
     if (carouselAudioPlayer) {
-        carouselAudioPlayer.addEventListener('ended', () => {
-            if (btnCarouselAudioPreview) btnCarouselAudioPreview.classList.remove('is-playing');
-            if (carouselAudioPreviewIcon) carouselAudioPreviewIcon.setAttribute('data-lucide', 'play');
-            if (carouselAudioPreviewText) carouselAudioPreviewText.textContent = 'Preview';
-            if (window.lucide) window.lucide.createIcons({ root: btnCarouselAudioPreview });
-        });
-        carouselAudioPlayer.addEventListener('pause', () => {
-            if (btnCarouselAudioPreview) btnCarouselAudioPreview.classList.remove('is-playing');
-            if (carouselAudioPreviewIcon) carouselAudioPreviewIcon.setAttribute('data-lucide', 'play');
-            if (carouselAudioPreviewText) carouselAudioPreviewText.textContent = 'Preview';
-            if (window.lucide) window.lucide.createIcons({ root: btnCarouselAudioPreview });
-        });
+        carouselAudioPlayer.addEventListener('ended', () => setCarouselAudioPlayingUI(false));
+        carouselAudioPlayer.addEventListener('pause', () => setCarouselAudioPlayingUI(false));
     }
 
     if (btnCarouselAudioDownload) {
@@ -944,10 +959,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!audioSrc) return;
 
             showToast('Initiating Carousel Audio download (MP3)...', 'success');
-            let downloadPath = `/api/download?url=${encodeURIComponent(audioSrc)}&filename=ClipOwn_Carousel_Audio.mp3&media_type=audio&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
-            if (currentMedia.audio_start_offset != null) {
-                downloadPath += `&audio_start=${encodeURIComponent(currentMedia.audio_start_offset)}`;
-            }
+            const downloadPath = buildMediaQuery('/api/download', {
+                url: audioSrc,
+                filename: 'ClipOwn_Carousel_Audio.mp3',
+                mediaType: 'audio',
+                shortcode: currentMedia.shortcode,
+                audioStart: currentMedia.audio_start_offset,
+            });
             startProgressDownload({
                 url: getEndpointUrl(downloadPath),
                 filename: 'ClipOwn_Carousel_Audio.mp3',
@@ -1177,8 +1195,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Stream reading with ReadableStream
             let receivedBytes = 0;
             const chunks = [];
-            let downloadStartTime = Date.now();
-            let lastSpeedTime = downloadStartTime;
+            let lastSpeedTime = Date.now();
             let lastSpeedBytes = 0;
             let currentSpeed = 0;
 
@@ -1315,17 +1332,16 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast('Initiating 1080p HD Video download (with synchronized audio)...', 'success');
         const isPost = (currentMedia.direct_link && currentMedia.direct_link.includes('/p/'));
         const filename = isPost ? `ClipOwn_Video.mp4` : `clipown_1080p_${currentMedia.shortcode || 'video'}.mp4`;
-        let downloadPath = `/api/download?url=${encodeURIComponent(currentMedia.download_url_hd || currentMedia.direct_link)}&filename=${encodeURIComponent(filename)}&media_type=video&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
         const audioToUse = currentMedia.download_url_audio || currentMedia.separate_audio_url;
-        if (audioToUse) {
-            downloadPath += `&audio_url=${encodeURIComponent(audioToUse)}`;
-        }
-        if (currentMedia.audio_start_offset != null) {
-            downloadPath += `&audio_start=${encodeURIComponent(currentMedia.audio_start_offset)}`;
-        }
-        if (currentMedia.duration_seconds != null) {
-            downloadPath += `&duration=${encodeURIComponent(currentMedia.duration_seconds)}`;
-        }
+        const downloadPath = buildMediaQuery('/api/download', {
+            url: currentMedia.download_url_hd || currentMedia.direct_link,
+            filename,
+            mediaType: 'video',
+            shortcode: currentMedia.shortcode,
+            audioUrl: audioToUse,
+            audioStart: currentMedia.audio_start_offset,
+            duration: currentMedia.duration_seconds,
+        });
         startProgressDownload({
             url: getEndpointUrl(downloadPath),
             filename,
@@ -1341,17 +1357,17 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast('Initiating 720p Video download (with synchronized audio)...', 'success');
         const isPost = (currentMedia.direct_link && currentMedia.direct_link.includes('/p/'));
         const filename = isPost ? `ClipOwn_Video_720p.mp4` : `clipown_720p_${currentMedia.shortcode || 'video'}.mp4`;
-        let downloadPath = `/api/download?url=${encodeURIComponent(currentMedia.download_url_sd || currentMedia.direct_link)}&filename=${encodeURIComponent(filename)}&media_type=video&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
+        const sdVideoSrc = currentMedia.download_url_sd || currentMedia.direct_link;
         const audioToUse = currentMedia.separate_audio_url || currentMedia.sd_audio_url || currentMedia.download_url_audio;
-        if (audioToUse && audioToUse !== (currentMedia.download_url_sd || currentMedia.direct_link)) {
-            downloadPath += `&audio_url=${encodeURIComponent(audioToUse)}`;
-        }
-        if (currentMedia.audio_start_offset != null) {
-            downloadPath += `&audio_start=${encodeURIComponent(currentMedia.audio_start_offset)}`;
-        }
-        if (currentMedia.duration_seconds != null) {
-            downloadPath += `&duration=${encodeURIComponent(currentMedia.duration_seconds)}`;
-        }
+        const downloadPath = buildMediaQuery('/api/download', {
+            url: sdVideoSrc,
+            filename,
+            mediaType: 'video',
+            shortcode: currentMedia.shortcode,
+            audioUrl: (audioToUse && audioToUse !== sdVideoSrc) ? audioToUse : null,
+            audioStart: currentMedia.audio_start_offset,
+            duration: currentMedia.duration_seconds,
+        });
         startProgressDownload({
             url: getEndpointUrl(downloadPath),
             filename,
@@ -1371,16 +1387,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         showToast('Initiating MP3 Audio download (converting with FFmpeg)...', 'success');
         const audioSrc = currentMedia.download_url_audio || currentMedia.preview_url || currentMedia.download_url_sd || currentMedia.separate_audio_url || currentMedia.direct_link;
-        let downloadPath = `/api/download?url=${encodeURIComponent(audioSrc)}&filename=clipown_audio_${currentMedia.shortcode || 'audio'}.mp3&media_type=audio&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
-        if (currentMedia.audio_start_offset != null) {
-            downloadPath += `&audio_start=${encodeURIComponent(currentMedia.audio_start_offset)}`;
-        }
-        if (currentMedia.duration_seconds != null) {
-            downloadPath += `&duration=${encodeURIComponent(currentMedia.duration_seconds)}`;
-        }
+        const filename = `clipown_audio_${currentMedia.shortcode || 'audio'}.mp3`;
+        const downloadPath = buildMediaQuery('/api/download', {
+            url: audioSrc,
+            filename,
+            mediaType: 'audio',
+            shortcode: currentMedia.shortcode,
+            audioStart: currentMedia.audio_start_offset,
+            duration: currentMedia.duration_seconds,
+        });
         startProgressDownload({
             url: getEndpointUrl(downloadPath),
-            filename: `clipown_audio_${currentMedia.shortcode || 'audio'}.mp3`,
+            filename,
             label: 'Downloading Audio Only (MP3)',
             icon: 'music',
             mediaType: 'audio',
@@ -1414,13 +1432,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const filename = `ClipOwn_Carousel_${numStr}.${ext}`;
 
         if (isVideo) {
-            const videoSource = item.video_url || item.url;
-            const audioSource = item.separate_audio_url || item.download_url_audio;
-            let q = `/api/download?url=${encodeURIComponent(videoSource)}&filename=${encodeURIComponent(filename)}&media_type=video&shortcode=${encodeURIComponent(item.shortcode || currentMedia?.shortcode || '')}`;
-            if (audioSource) q += `&audio_url=${encodeURIComponent(audioSource)}`;
-            if (item.audio_start_offset != null) q += `&audio_start=${encodeURIComponent(item.audio_start_offset)}`;
-            if (item.duration_seconds != null) q += `&duration=${encodeURIComponent(item.duration_seconds)}`;
-
+            const q = buildMediaQuery('/api/download', {
+                url: item.video_url || item.url,
+                filename,
+                mediaType: 'video',
+                shortcode: item.shortcode || currentMedia?.shortcode,
+                audioUrl: item.separate_audio_url || item.download_url_audio,
+                audioStart: item.audio_start_offset,
+                duration: item.duration_seconds,
+            });
             startProgressDownload({
                 url: getEndpointUrl(q),
                 filename,
@@ -1511,12 +1531,15 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 let itemDownloadUrl = '';
                 if (isVideo) {
-                    const videoSource = item.video_url || item.url;
-                    const audioSource = item.separate_audio_url || item.download_url_audio;
-                    let q = `/api/download?url=${encodeURIComponent(videoSource)}&filename=${encodeURIComponent(itemFilename)}&media_type=video&shortcode=${encodeURIComponent(item.shortcode || currentMedia?.shortcode || '')}`;
-                    if (audioSource) q += `&audio_url=${encodeURIComponent(audioSource)}`;
-                    if (item.audio_start_offset != null) q += `&audio_start=${encodeURIComponent(item.audio_start_offset)}`;
-                    if (item.duration_seconds != null) q += `&duration=${encodeURIComponent(item.duration_seconds)}`;
+                    const q = buildMediaQuery('/api/download', {
+                        url: item.video_url || item.url,
+                        filename: itemFilename,
+                        mediaType: 'video',
+                        shortcode: item.shortcode || currentMedia?.shortcode,
+                        audioUrl: item.separate_audio_url || item.download_url_audio,
+                        audioStart: item.audio_start_offset,
+                        duration: item.duration_seconds,
+                    });
                     itemDownloadUrl = getEndpointUrl(q);
                 } else {
                     const imgSrc = item.image_url || item.url || item.thumbnail;
@@ -1559,10 +1582,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             try {
                 const audioSource = currentMedia.download_url_audio || currentMedia.separate_audio_url;
-                let audioUrl = `/api/download?url=${encodeURIComponent(audioSource)}&filename=${encodeURIComponent(audioFn)}&media_type=audio&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
-                if (currentMedia.audio_start_offset != null) {
-                    audioUrl += `&audio_start=${encodeURIComponent(currentMedia.audio_start_offset)}`;
-                }
+                const audioUrl = buildMediaQuery('/api/download', {
+                    url: audioSource,
+                    filename: audioFn,
+                    mediaType: 'audio',
+                    shortcode: currentMedia.shortcode,
+                    audioStart: currentMedia.audio_start_offset,
+                });
                 const audioRes = await fetch(getEndpointUrl(audioUrl), {
                     signal: activeDownloadAbortController.signal,
                     headers
@@ -1743,15 +1769,7 @@ document.addEventListener('DOMContentLoaded', () => {
             carouselAudioPlayer.currentTime = 0;
             carouselAudioPlayer.src = '';
         }
-        if (btnCarouselAudioPreview) {
-            btnCarouselAudioPreview.classList.remove('is-playing');
-        }
-        if (carouselAudioPreviewIcon) {
-            carouselAudioPreviewIcon.setAttribute('data-lucide', 'play');
-        }
-        if (carouselAudioPreviewText) {
-            carouselAudioPreviewText.textContent = 'Preview';
-        }
+        setCarouselAudioPlayingUI(false);
         if (carouselAudioSection) carouselAudioSection.classList.add('hidden');
         resultState.classList.add('hidden');
         videoUrlInput.value = '';
@@ -1811,18 +1829,16 @@ document.addEventListener('DOMContentLoaded', () => {
             previewVideo.volume = 1.0;
             const videoSource = data.preview_url || data.download_url_sd || data.download_url_hd || data.direct_link;
             const audioSource = data.separate_audio_url || data.sd_audio_url || (data.download_url_audio && data.download_url_audio !== videoSource ? data.download_url_audio : null);
-            let streamEndpoint = `/api/stream?url=${encodeURIComponent(videoSource)}&shortcode=${encodeURIComponent(data.shortcode || '')}`;
-            if (audioSource) {
-                streamEndpoint += `&audio_url=${encodeURIComponent(audioSource)}`;
-            }
-            if (data.audio_start_offset != null) {
-                streamEndpoint += `&audio_start=${encodeURIComponent(data.audio_start_offset)}`;
-            }
-            if (data.duration_seconds != null) {
-                streamEndpoint += `&duration=${encodeURIComponent(data.duration_seconds)}`;
-            }
+            const streamEndpoint = buildMediaQuery('/api/stream', {
+                url: videoSource,
+                shortcode: data.shortcode,
+                audioUrl: audioSource,
+                audioStart: data.audio_start_offset,
+                duration: data.duration_seconds,
+            });
             previewVideo.src = getEndpointUrl(streamEndpoint);
             previewVideo.onloadedmetadata = () => {
+                if (!currentMedia) return;
                 if (previewVideo.duration && isFinite(previewVideo.duration) && previewVideo.duration > 1) {
                     const accurateDur = Math.round(previewVideo.duration * 10) / 10;
                     if (!currentMedia.duration_seconds || Math.abs(currentMedia.duration_seconds - accurateDur) > 1.5) {
@@ -2080,14 +2096,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (loader) loader.classList.remove('hidden');
         showToast(`Preparing ${label}... Cutting with synchronized sound!`, 'info', 3000);
 
-        let trimDownloadPath = `/api/trim-download?url=${encodeURIComponent(sourceUrl)}&start=${start}&end=${end}&media_type=${mediaType}&filename=${encodeURIComponent(filename)}&shortcode=${encodeURIComponent(currentMedia.shortcode || '')}`;
-        const audioSource = currentMedia.download_url_audio || currentMedia.separate_audio_url;
-        if (audioSource) {
-            trimDownloadPath += `&audio_url=${encodeURIComponent(audioSource)}`;
-        }
-        if (currentMedia.audio_start_offset != null) {
-            trimDownloadPath += `&audio_start_offset=${encodeURIComponent(currentMedia.audio_start_offset)}`;
-        }
+        const trimDownloadPath = buildMediaQuery('/api/trim-download', {
+            url: sourceUrl,
+            start,
+            end,
+            mediaType,
+            filename,
+            shortcode: currentMedia.shortcode,
+            audioUrl: currentMedia.download_url_audio || currentMedia.separate_audio_url,
+            audioStartOffset: currentMedia.audio_start_offset,
+        });
 
         startProgressDownload({
             url: getEndpointUrl(trimDownloadPath),
@@ -2161,10 +2179,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const result = await res.json();
                 if (result.success) {
                     localStorage.setItem('clipown_ig_cookie', cookieVal);
-                    if (cookieInput) {
-                        cookieInput.value = '••••••••••••••••••••';
-                        cookieInput.dataset.masked = 'true';
-                    }
+                    setMaskedCookieUI();
                     showToast('Cookie saved! Full audio extraction is now active.', 'success');
                     closeModal();
                     if (videoUrlInput && videoUrlInput.value.trim() && isInstagramUrl(videoUrlInput.value.trim())) {
@@ -2181,17 +2196,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (clearCookieBtn) {
         clearCookieBtn.addEventListener('click', async () => {
-            if (cookieInput) {
-                cookieInput.value = '';
-                delete cookieInput.dataset.masked;
+            clearStoredCookieUI();
+            try {
+                await fetch(getEndpointUrl('/api/settings/cookie'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cookie: '' })
+                });
+                showToast('Cookie cleared', 'info');
+            } catch (_) {
+                showToast('Local cookie cleared', 'info');
             }
-            localStorage.removeItem('clipown_ig_cookie');
-            await fetch(getEndpointUrl('/api/settings/cookie'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ cookie: '' })
-            });
-            showToast('Cookie cleared', 'info');
         });
     }
 
