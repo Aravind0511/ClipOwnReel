@@ -56,12 +56,20 @@ def ensure_ffmpeg() -> str:
     except Exception:
         raw_exe = "ffmpeg"
 
-    target_path = os.path.join(bin_dir, target_name)
+    writable_bin_dir = bin_dir if os.access(base_dir, os.W_OK) else os.path.join(tempfile.gettempdir(), "clipown_bin")
+    target_path = os.path.join(writable_bin_dir, target_name)
     if os.path.exists(raw_exe):
         try:
-            os.makedirs(bin_dir, exist_ok=True)
+            os.makedirs(writable_bin_dir, exist_ok=True)
             if not os.path.exists(target_path):
-                shutil.copy2(raw_exe, target_path)
+                # Prefer symlink on POSIX to avoid duplicating ~75 MB on ephemeral AppSail disk
+                if os.name != "nt" and hasattr(os, "symlink"):
+                    try:
+                        os.symlink(raw_exe, target_path)
+                    except OSError:
+                        shutil.copy2(raw_exe, target_path)
+                else:
+                    shutil.copy2(raw_exe, target_path)
         except OSError:
             pass
 
@@ -73,7 +81,7 @@ def ensure_ffmpeg() -> str:
                 except OSError:
                     pass
 
-    active_dir = bin_dir if os.path.exists(target_path) else os.path.dirname(raw_exe)
+    active_dir = writable_bin_dir if os.path.exists(target_path) else os.path.dirname(raw_exe)
     current_path = os.environ.get("PATH", "")
     if active_dir and active_dir not in current_path:
         os.environ["PATH"] = active_dir + os.pathsep + current_path
