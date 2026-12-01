@@ -124,12 +124,22 @@ def _sanitize_filename(filename: str, default_ext: str, valid_exts: tuple = None
 
 
 def _attachment_headers(safe_filename: str) -> dict:
-    """Builds standard CORS + attachment download response headers."""
+    """Builds attachment download response headers (CORS headers are managed by CORSMiddleware)."""
     return {
         "Content-Disposition": f'attachment; filename="{safe_filename}"',
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Expose-Headers": "Content-Length, Content-Disposition",
     }
+
+
+def _parse_cors_origins() -> list:
+    """Parses CORS_ORIGINS env var (comma-separated origins) or defaults to ['*']."""
+    raw = (os.environ.get("CORS_ORIGINS") or "").strip()
+    if not raw or raw == "*":
+        return ["*"]
+    origins = [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+    return origins or ["*"]
+
+
+PREVIEW_CACHE_MAX = max(1, int(os.environ.get("CLIPOWN_PREVIEW_CACHE_MAX") or 5))
 
 
 def _resolve_clip_metadata(
@@ -209,18 +219,20 @@ app = FastAPI(
     version="1.2.4"
 )
 
-# Enable CORS for all origins (supports GitHub Pages and custom domain deployments)
+# Enable CORS from CORS_ORIGINS environment variable (supports Catalyst Slate & custom domains)
+cors_origins = _parse_cors_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=(cors_origins != ["*"]),
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["Content-Length", "Content-Disposition"],
 )
 
-# Mount static files directory
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+# Mount static files only when co-hosted locally (skipped in standalone backend/API deployments)
+if os.path.isdir(STATIC_DIR):
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # In-memory or env-based cookie store (supports INSTAGRAM_COOKIE and INSTAGRAM_SESSIONID)
 raw_env_cookie = (os.environ.get("INSTAGRAM_COOKIE", "") or os.environ.get("INSTAGRAM_SESSIONID", "")).strip()
@@ -246,24 +258,29 @@ else:
 class CookiePayload(BaseModel):
     cookie: str
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/")
 async def read_root():
-    """Serve the modern single-page web app with anti-cache headers."""
+    """Serve bundled SPA if co-hosted locally, otherwise return standalone API service status."""
     index_file = os.path.join(BASE_DIR, "index.html")
     if not os.path.exists(index_file):
         index_file = os.path.join(TEMPLATES_DIR, "index.html")
-    if not os.path.exists(index_file):
-        raise HTTPException(status_code=404, detail="Index template not found")
-    with open(index_file, "r", encoding="utf-8") as f:
-        content = f.read()
-    return HTMLResponse(
-        content=content,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
+    if os.path.exists(index_file):
+        with open(index_file, "r", encoding="utf-8") as f:
+            content = f.read()
+        return HTMLResponse(
+            content=content,
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0"
+            }
+        )
+    return {
+        "status": "ok",
+        "service": "ClipOwn API",
+        "version": "1.2.4",
+        "health": "/api/health",
+    }
 
 @app.get("/api/fetch-info")
 async def fetch_info(
@@ -480,17 +497,17 @@ async def stream_media_for_preview(
         cached_preview = os.path.join(temp_dir, f"clipown_prev_{cache_key}.mp4")
 
         if os.path.exists(cached_preview) and os.path.getsize(cached_preview) > 1000:
-            return FileResponse(cached_preview, media_type="video/mp4", headers={"Access-Control-Allow-Origin": "*"})
+            return FileResponse(cached_preview, media_type="video/mp4")
 
         try:
             muxed_file = mux_video_audio(clean_url, clean_audio, audio_start=audio_start, duration=duration)
             if os.path.exists(muxed_file) and os.path.getsize(muxed_file) > 1000:
                 try:
                     shutil.move(muxed_file, cached_preview)
-                    _prune_preview_cache(temp_dir)
+                    _prune_preview_cache(temp_dir, max_files=PREVIEW_CACHE_MAX)
                 except Exception:
                     cached_preview = muxed_file
-                return FileResponse(cached_preview, media_type="video/mp4", headers={"Access-Control-Allow-Origin": "*"})
+                return FileResponse(cached_preview, media_type="video/mp4")
         except Exception as e:
             print(f"Preview mux failed, falling back to direct stream: {e}")
 
@@ -506,7 +523,6 @@ async def stream_media_for_preview(
         response_headers = {
             "Content-Type": req.headers.get("Content-Type", "video/mp4"),
             "Accept-Ranges": "bytes",
-            "Access-Control-Allow-Origin": "*",
         }
         for h in ("Content-Range", "Content-Length"):
             if h in req.headers:
@@ -780,7 +796,6 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
                     media_type=content_type,
                     headers={
                         "Cache-Control": "public, max-age=86400",
-                        "Access-Control-Allow-Origin": "*"
                     }
                 )
     except Exception:
@@ -807,7 +822,6 @@ async def proxy_image(url: str = Query(..., description="Image URL to proxy")):
         media_type="image/svg+xml",
         headers={
             "Cache-Control": "public, max-age=86400",
-            "Access-Control-Allow-Origin": "*"
         }
     )
 
@@ -820,7 +834,10 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
     import yt_dlp
     import imageio_ffmpeg
     exe = ensure_ffmpeg()
-    raw_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    try:
+        raw_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        raw_exe = ""
 
     try:
         ver_res = subprocess.run([exe, "-version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
@@ -934,7 +951,7 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
         "ffmpeg_bin": exe,
         "ffmpeg_exists": os.path.exists(exe),
         "raw_exe": raw_exe,
-        "raw_exe_exists": os.path.exists(raw_exe),
+        "raw_exe_exists": bool(raw_exe and os.path.exists(raw_exe)),
         "ffmpeg_version": ffmpeg_ver,
         "manifest_len": manifest_len,
         "has_audio_in_manifest": has_audio_in_manifest,
@@ -944,5 +961,7 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
 
 if __name__ == "__main__":
     import uvicorn
-    print("Starting ClipOwn server at http://127.0.0.1:8000 ...")
-    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=True)
+    listen_port = int(os.environ.get("X_ZOHO_CATALYST_LISTEN_PORT") or os.environ.get("PORT") or 9000)
+    is_dev = (os.environ.get("CLIPOWN_ENV") or "production").strip().lower() == "development"
+    print(f"Starting ClipOwn server at http://0.0.0.0:{listen_port} ...")
+    uvicorn.run("app:app", host="0.0.0.0", port=listen_port, reload=is_dev)

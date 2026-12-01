@@ -981,10 +981,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Download Action Handlers & Real-Time Progress System
     // --------------------------------------------------------------------------
     function getEndpointUrl(path) {
-        const apiBase = window.location.hostname.includes('github.io') 
-            ? (localStorage.getItem('clipown_backend_url') || '') 
-            : '';
-        return apiBase ? `${apiBase.replace(/\/$/, '')}${path}` : path;
+        const configuredBase = (window.__CLIPOWN_CONFIG__ && window.__CLIPOWN_CONFIG__.API_BASE_URL) || '';
+        const storedOverride = localStorage.getItem('clipown_backend_url') || '';
+        const apiBase = (configuredBase || storedOverride).trim();
+        return apiBase ? `${apiBase.replace(/\/+$/, '')}${path}` : path;
     }
 
     function triggerBrowserDownload(url) {

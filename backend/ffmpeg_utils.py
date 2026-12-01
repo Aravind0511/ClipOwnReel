@@ -28,25 +28,41 @@ def _safe_remove(path: str):
 
 def ensure_ffmpeg() -> str:
     """
-    Locates FFmpeg executable via imageio-ffmpeg, creates a standard 'ffmpeg' binary in bin/,
-    and prepends it to PATH for yt-dlp and subprocesses.
+    Locates FFmpeg executable for yt-dlp and subprocesses.
+    Prefers system FFmpeg (e.g. /usr/bin/ffmpeg in Linux containers) for fast startup,
+    then checks local bin/ directories, falling back to imageio-ffmpeg.
     """
+    system_ffmpeg = shutil.which("ffmpeg")
+    if system_ffmpeg and os.access(system_ffmpeg, os.X_OK):
+        os.environ["FFMPEG_BINARY"] = system_ffmpeg
+        return system_ffmpeg
+
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    parent_bin_dir = os.path.join(os.path.dirname(base_dir), "bin")
+    bin_dir = os.path.join(base_dir, "bin")
+    target_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+
+    for candidate_dir in (bin_dir, parent_bin_dir):
+        candidate_path = os.path.join(candidate_dir, target_name)
+        if os.path.exists(candidate_path) and os.access(candidate_path, os.X_OK):
+            current_path = os.environ.get("PATH", "")
+            if candidate_dir not in current_path:
+                os.environ["PATH"] = candidate_dir + os.pathsep + current_path
+            os.environ["FFMPEG_BINARY"] = candidate_path
+            return candidate_path
+
     try:
         raw_exe = imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
         raw_exe = "ffmpeg"
 
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    bin_dir = os.path.join(base_dir, "bin")
-    os.makedirs(bin_dir, exist_ok=True)
-
-    target_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
     target_path = os.path.join(bin_dir, target_name)
-
-    if os.path.exists(raw_exe) and not os.path.exists(target_path):
+    if os.path.exists(raw_exe):
         try:
-            shutil.copy2(raw_exe, target_path)
-        except Exception:
+            os.makedirs(bin_dir, exist_ok=True)
+            if not os.path.exists(target_path):
+                shutil.copy2(raw_exe, target_path)
+        except OSError:
             pass
 
     if os.name != "nt":
@@ -54,12 +70,13 @@ def ensure_ffmpeg() -> str:
             if p and os.path.exists(p):
                 try:
                     os.chmod(p, 0o755)
-                except Exception:
+                except OSError:
                     pass
 
+    active_dir = bin_dir if os.path.exists(target_path) else os.path.dirname(raw_exe)
     current_path = os.environ.get("PATH", "")
-    if bin_dir not in current_path:
-        os.environ["PATH"] = bin_dir + os.pathsep + current_path
+    if active_dir and active_dir not in current_path:
+        os.environ["PATH"] = active_dir + os.pathsep + current_path
 
     final_bin = target_path if (os.path.exists(target_path) and os.access(target_path, os.X_OK)) else raw_exe
     os.environ["FFMPEG_BINARY"] = final_bin

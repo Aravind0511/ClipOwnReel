@@ -26,7 +26,18 @@ except Exception:
 import yt_dlp
 from ffmpeg_utils import CHROME_USER_AGENT, ensure_ffmpeg
 
-COOKIE_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
+def _resolve_cookie_file_path() -> str:
+    """Resolves a writable path for cookies.txt (falls back to system tempdir in read-only containers)."""
+    override = (os.environ.get("CLIPOWN_COOKIE_FILE_PATH") or "").strip()
+    if override:
+        return override
+    local_dir = os.path.dirname(os.path.abspath(__file__))
+    if os.access(local_dir, os.W_OK):
+        return os.path.join(local_dir, "cookies.txt")
+    return os.path.join(tempfile.gettempdir(), "clipown_cookies.txt")
+
+
+COOKIE_FILE_PATH = _resolve_cookie_file_path()
 DEFAULT_FALLBACK_THUMBNAIL = "https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800&auto=format&fit=crop&q=80"
 _INVALID_COOKIE_VALUES = {"false", "none", "null", "undefined", ""}
 _SHORTCODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"

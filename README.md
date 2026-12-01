@@ -29,42 +29,91 @@ A high-performance, modern web application designed to download Instagram Reels,
 
 ```
 ClipOwn/
-├── app.py              # FastAPI server with media streaming & settings endpoints
-├── extractor.py        # Multi-engine media extractor (yt-dlp + DASH manifest fallback)
-├── ffmpeg_utils.py     # FFmpeg/FFprobe stream muxing & audio conversion utilities
-├── trimmer.py          # Dual-range video/audio precision clip trimmer
-├── requirements.txt    # Python dependencies (fastapi, uvicorn, yt-dlp, curl-cffi, requests)
-├── static/
-│   ├── css/
-│   │   └── styles.css  # Modern glassmorphism design tokens & responsive CSS
-│   └── js/
-│       ├── app.js      # Client application logic, Clipboard API, Lightbox & UI states
-│       └── jszip.min.js# In-browser client-side ZIP packaging for carousel downloads
-├── templates/
-│   └── index.html      # Semantic HTML5 single-page application
-└── README.md           # Project documentation
+├── frontend/                  # Zoho Catalyst Slate ready static web app
+│   ├── public/
+│   │   ├── favicon.ico
+│   │   ├── favicon.png
+│   │   └── static/images/     # Brand logo & icons
+│   ├── src/
+│   │   ├── index.html         # Semantic HTML5 single-page application
+│   │   ├── css/styles.css     # Dark glassmorphism styles & responsive layout
+│   │   └── js/
+│   │       ├── app.js         # Client logic, Clipboard API, Lightbox & API routing
+│   │       └── jszip.min.js   # Client-side carousel ZIP packaging
+│   ├── scripts/
+│   │   ├── build.mjs          # Zero-dependency build -> emits dist/ + config.js
+│   │   └── serve.mjs          # Local SPA preview server
+│   ├── package.json
+│   └── .env.example
+├── backend/                   # Standalone FastAPI media backend (AppSail / Docker / VPS)
+│   ├── app.py                 # FastAPI API server (X_ZOHO_CATALYST_LISTEN_PORT / PORT)
+│   ├── extractor.py           # Multi-engine Instagram extractor (yt-dlp + DASH + API)
+│   ├── ffmpeg_utils.py        # FFmpeg locator & video/audio mux/MP3 pipeline
+│   ├── trimmer.py             # Precision clip trimmer
+│   ├── requirements.txt       # Python dependencies
+│   ├── Dockerfile             # Linux AMD64 container (python:3.11-slim + ffmpeg)
+│   ├── .dockerignore
+│   ├── app-config.json        # Catalyst AppSail Python 3.11 reference configuration
+│   └── .env.example
+├── render.yaml                # Render deployment blueprint (points to backend/)
+├── Procfile                   # Process startup config
+├── .gitignore
+└── README.md                  # Project documentation
 ```
 
 ---
 
-## 🚀 Quick Start Guide
+## 🚀 Quick Start Guide (Separated Frontend & Backend)
 
-### 1. Install Dependencies
-Make sure Python 3.10+ is installed:
+### 1. Start the Backend API (`backend/`)
+Make sure Python 3.11+ and FFmpeg are installed (or `imageio-ffmpeg` from `requirements.txt`):
 ```bash
+cd backend
 pip install -r requirements.txt
+cp .env.example .env
+uvicorn app:app --host 127.0.0.1 --port 9000
 ```
+API health check: `http://127.0.0.1:9000/api/health`
 
-### 2. Run the Application Server
+### 2. Build & Run the Frontend (`frontend/`)
+Requires Node.js 18+:
 ```bash
-python app.py
+cd frontend
+cp .env.example .env
+npm run build
+npm run preview
 ```
+Open in browser: `http://127.0.0.1:4173`
 
-### 3. Open in Browser
-Open your browser and navigate to:
-```
-http://127.0.0.1:8000
-```
+---
+
+## ☁️ Zoho Catalyst Deployment Blueprint
+
+### A. Frontend on Zoho Catalyst Slate
+- **Root Directory:** `frontend`
+- **Install Command:** `npm install` (no external npm packages required)
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variable (Catalyst Console → Slate → Environment Variables):**
+  - `VITE_API_BASE_URL=https://<your-backend-domain>` (no trailing slash)
+
+### B. Backend on Zoho Catalyst AppSail (or External VPS / Docker)
+1. **Docker Build (`linux/amd64` required by AppSail):**
+   ```bash
+   cd backend
+   docker build --platform linux/amd64 -t clipown-backend:v1.2.4 .
+   ```
+2. **Required Environment Variables:**
+   - `X_ZOHO_CATALYST_LISTEN_PORT` (injected automatically by AppSail; defaults to `9000`)
+   - `CORS_ORIGINS=https://<your-slate-domain>`
+   - `CLIPOWN_PREVIEW_CACHE_MAX=5`
+   - Optional: `INSTAGRAM_COOKIE` / `INSTAGRAM_SESSIONID` for cloud datacenter IP audio unlocking
+
+3. **Important AppSail Runtime Limits Assessment:**
+   - AppSail enforces a **hard 30-second HTTP request timeout**, **10-second port-listen startup timeout**, **5-minute inactivity scale-to-zero**, and **256 MB default RAM/disk** (configure **1024 MB+ RAM**).
+   - **Recommended Production Topology:** Host `frontend/` on **Zoho Catalyst Slate**, and evaluate your workload:
+     - Short Reels (<15s), single image posts, and metadata extraction typically finish under 30s on AppSail (`1024+ MB` RAM).
+     - Longer HD 1080p FFmpeg muxing (`/api/download`), `libx264` re-encoding (`/api/trim-download`), or multi-video server ZIPs (`/api/download-zip`) can exceed AppSail's 30s request cap. For 100% reliability on long videos without rewriting to an async job queue + Catalyst Stratus storage, point `VITE_API_BASE_URL` to a dedicated **VPS / Docker host**.
 
 ---
 

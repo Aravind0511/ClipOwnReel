@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.env.*
+!.env.example
+cookies.txt
+clipown_cookies.txt
+bin/
+*.mp4
+*.mp3
+*.m4a
+*.zip
+.venv/
+venv/
+.git/
