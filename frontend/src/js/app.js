@@ -167,11 +167,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return cookieVal.includes('sessionid=') || (!cookieVal.includes('=') && cookieVal.length > 15);
     }
 
-    function appendIgCookieParam(urlString) {
+    function getCookieHeaders(extraHeaders = {}) {
+        const headers = { ...extraHeaders };
         const clientCookie = getSavedCookie();
-        if (!clientCookie || /[?&]ig_cookie=/.test(urlString)) return urlString;
-        const sep = urlString.includes('?') ? '&' : '?';
-        return `${urlString}${sep}ig_cookie=${encodeURIComponent(clientCookie)}`;
+        if (clientCookie) {
+            headers['X-IG-Cookie'] = clientCookie;
+        }
+        return headers;
     }
 
     function clearStoredCookieUI() {
@@ -376,11 +378,13 @@ document.addEventListener('DOMContentLoaded', () => {
         loadingState.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         try {
-            const apiUrl = appendIgCookieParam(getEndpointUrl(`/api/fetch-info?url=${encodeURIComponent(url)}`));
+            const apiUrl = getEndpointUrl(`/api/fetch-info?url=${encodeURIComponent(url)}`);
 
             let mediaData = null;
             try {
-                const response = await fetch(apiUrl);
+                const response = await fetch(apiUrl, {
+                    headers: getCookieHeaders()
+                });
                 mediaData = await response.json();
                 if (response.status === 401 || (mediaData && mediaData.session_expired)) {
                     clearStoredCookieUI();
@@ -415,7 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         direct_link: url,
                         source: 'demo_preview'
                     };
-                    showToast('GitHub Pages Demo Mode: Live preview active! Run locally with python app.py or deploy to Render for full Instagram downloads.', 'info', 6000);
+                    showToast('GitHub Pages Demo Mode: Live preview active! Run the backend locally or deploy it to Google Cloud Run for full Instagram downloads.', 'info', 6000);
                 } else {
                     throw new Error((mediaData && mediaData.message) || 'Failed to extract video.');
                 }
@@ -1182,9 +1186,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             activeDownloadAbortController = new AbortController();
-            const requestUrl = appendIgCookieParam(url);
 
-            const response = await fetch(requestUrl, {
+            const response = await fetch(url, {
+                headers: getCookieHeaders(),
                 signal: activeDownloadAbortController.signal
             });
 
@@ -1213,8 +1217,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (progressFilename) progressFilename.textContent = resolvedFilename;
             }
 
-            const contentLengthHeader = response.headers.get('Content-Length');
-            const totalBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : null;
+            const contentLengthHeader = response.headers.get('Content-Length') || response.headers.get('X-File-Size');
+            const parsedLength = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN;
+            const totalBytes = Number.isFinite(parsedLength) && parsedLength > 0 ? parsedLength : null;
 
             if (progressStatusMessage) {
                 progressStatusMessage.textContent = (mediaType === 'audio') ? 'Downloading MP3 audio...' : 'Downloading video...';
@@ -1325,8 +1330,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             console.error('Download progress error:', err);
 
-            // Check if network error warrants direct fallback
-            if (err instanceof TypeError && err.message.includes('fetch')) {
+            // Check if network error warrants direct fallback (Chrome/Safari/Firefox)
+            if (err instanceof TypeError) {
                 console.warn('Direct fetch failed, falling back to browser attachment download.');
                 triggerBrowserDownload(url);
                 showToast('Download started via browser download manager!', 'success');
@@ -1556,23 +1561,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
             try {
                 let itemDownloadUrl = '';
+                let rawSourceUrl = '';
+                let itemAudioUrl = null;
+                const itemShortcode = item.shortcode || currentMedia?.shortcode || null;
                 if (isVideo) {
+                    rawSourceUrl = item.video_url || item.url;
+                    itemAudioUrl = item.separate_audio_url || item.download_url_audio || null;
                     const q = buildMediaQuery('/api/download', {
-                        url: item.video_url || item.url,
+                        url: rawSourceUrl,
                         filename: itemFilename,
                         mediaType: 'video',
-                        shortcode: item.shortcode || currentMedia?.shortcode,
-                        audioUrl: item.separate_audio_url || item.download_url_audio,
+                        shortcode: itemShortcode,
+                        audioUrl: itemAudioUrl,
                         audioStart: item.audio_start_offset,
                         duration: item.duration_seconds,
                     });
                     itemDownloadUrl = getEndpointUrl(q);
                 } else {
-                    const imgSrc = item.image_url || item.url || item.thumbnail;
-                    itemDownloadUrl = getEndpointUrl(`/api/download?url=${encodeURIComponent(imgSrc)}&filename=${encodeURIComponent(itemFilename)}&media_type=image`);
+                    rawSourceUrl = item.image_url || item.url || item.thumbnail;
+                    itemDownloadUrl = getEndpointUrl(`/api/download?url=${encodeURIComponent(rawSourceUrl)}&filename=${encodeURIComponent(itemFilename)}&media_type=image`);
                 }
 
-                const res = await fetch(appendIgCookieParam(itemDownloadUrl), {
+                const res = await fetch(itemDownloadUrl, {
+                    headers: getCookieHeaders(),
                     signal: activeDownloadAbortController.signal
                 });
 
@@ -1581,7 +1592,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (zip) {
                     zip.file(itemFilename, blobData);
                 }
-                succeededItems.push({ filename: itemFilename, blob: blobData, url: itemDownloadUrl, media_type: isVideo ? 'video' : 'image' });
+                succeededItems.push({
+                    filename: itemFilename,
+                    blob: blobData,
+                    url: rawSourceUrl,
+                    media_type: isVideo ? 'video' : 'image',
+                    audio_url: isVideo ? itemAudioUrl : null,
+                    audio_start: isVideo ? (item.audio_start_offset ?? 0.0) : 0.0,
+                    duration: isVideo ? (item.duration_seconds ?? null) : null,
+                    shortcode: itemShortcode,
+                });
             } catch (fetchErr) {
                 if (fetchErr.name === 'AbortError') {
                     hideDownloadProgress();
@@ -1614,7 +1634,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     shortcode: currentMedia.shortcode,
                     audioStart: currentMedia.audio_start_offset,
                 });
-                const audioRes = await fetch(appendIgCookieParam(getEndpointUrl(audioUrl)), {
+                const audioRes = await fetch(getEndpointUrl(audioUrl), {
+                    headers: getCookieHeaders(),
                     signal: activeDownloadAbortController.signal
                 });
                 if (audioRes.ok) {
@@ -1622,7 +1643,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (zip) {
                         zip.file(audioFn, audioBlob);
                     }
-                    succeededItems.push({ filename: audioFn, blob: audioBlob, url: getEndpointUrl(audioUrl), media_type: 'audio' });
+                    succeededItems.push({
+                        filename: audioFn,
+                        blob: audioBlob,
+                        url: audioSource,
+                        media_type: 'audio',
+                        audio_url: null,
+                        audio_start: currentMedia.audio_start_offset ?? 0.0,
+                        duration: currentMedia.duration_seconds ?? null,
+                        shortcode: currentMedia.shortcode || null,
+                    });
                 }
             } catch (audioErr) {
                 if (audioErr.name === 'AbortError') {
@@ -1662,16 +1692,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             } else {
                 const zipPayload = {
+                    shortcode: currentMedia?.shortcode || 'Carousel',
                     zip_filename: 'ClipOwn_Carousel.zip',
                     items: succeededItems.map(s => ({
                         url: s.url,
                         filename: s.filename,
-                        media_type: s.media_type || (s.filename.endsWith('.mp4') ? 'video' : (s.filename.endsWith('.mp3') ? 'audio' : 'image'))
+                        media_type: s.media_type || (s.filename.endsWith('.mp4') ? 'video' : (s.filename.endsWith('.mp3') ? 'audio' : 'image')),
+                        audio_url: s.audio_url || null,
+                        audio_start: s.audio_start ?? 0.0,
+                        duration: s.duration ?? null,
+                        shortcode: s.shortcode || currentMedia?.shortcode || null,
                     }))
                 };
-                const zipRes = await fetch(appendIgCookieParam(getEndpointUrl('/api/download-zip')), {
+                const zipRes = await fetch(getEndpointUrl('/api/download-zip'), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                    headers: getCookieHeaders({ 'Content-Type': 'text/plain;charset=UTF-8' }),
                     body: JSON.stringify(zipPayload),
                     signal: activeDownloadAbortController.signal
                 });

@@ -2,7 +2,7 @@
   "name": "clipown-frontend",
   "version": "1.2.4",
   "private": true,
-  "description": "ClipOwn Instagram Media Downloader Frontend (Zoho Catalyst Slate Ready)",
+  "description": "ClipOwn Instagram Media Downloader Frontend (Firebase Hosting Ready)",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

@@ -3,11 +3,15 @@ ClipOwn - Media Trimming Engine
 Uses FFmpeg to cut and export Instagram video and audio clips with frame accuracy.
 """
 
+import logging
+import math
 import os
 import subprocess
 import tempfile
 import uuid
-from ffmpeg_utils import ensure_ffmpeg, download_stream_chunked, _safe_remove
+from ffmpeg_utils import ensure_ffmpeg, download_stream_chunked, _safe_remove, is_safe_remote_url
+
+logger = logging.getLogger("clipown")
 
 
 def get_ffmpeg_path() -> str:
@@ -17,6 +21,8 @@ def get_ffmpeg_path() -> str:
 
 def download_source_to_temp(url: str) -> str:
     """Downloads media from URL into a temporary file using Instagram-compatible headers."""
+    if not is_safe_remote_url(url):
+        raise ValueError("Invalid or unsafe remote media URL.")
     return download_stream_chunked(url, ext="mp4", timeout=30)
 
 
@@ -32,7 +38,7 @@ def trim_media(
     Trims media between start_time and end_time (in seconds).
 
     Args:
-        source_url: Direct stream URL or local filepath
+        source_url: Direct remote stream URL
         start_time: Start timestamp in seconds
         end_time: End timestamp in seconds
         media_type: 'video' (outputs MP4 with audio) or 'audio' (outputs MP3)
@@ -42,17 +48,31 @@ def trim_media(
     Returns:
         Absolute filepath to the generated temporary file.
     """
+    if not is_safe_remote_url(source_url):
+        raise ValueError("Invalid or unsafe remote media URL.")
+    if audio_url and audio_url.strip() and not is_safe_remote_url(audio_url.strip()):
+        raise ValueError("Invalid or unsafe remote audio URL.")
+
     ffmpeg_bin = get_ffmpeg_path()
     if not os.path.exists(ffmpeg_bin):
-        raise FileNotFoundError(f"FFmpeg binary not found at: {ffmpeg_bin}")
+        raise FileNotFoundError("FFmpeg binary is not available.")
 
-    start_time = max(0.0, float(start_time))
-    end_time = float(end_time)
+    media_type = (media_type or "video").strip().lower()
+    start_val = float(start_time)
+    end_val = float(end_time)
+    offset_val = float(audio_start_offset) if audio_start_offset is not None else 0.0
+    if not (math.isfinite(start_val) and math.isfinite(end_val) and math.isfinite(offset_val)):
+        raise ValueError("Trim timestamps and audio offset must be finite numbers.")
+    if offset_val < 0:
+        raise ValueError("Audio start offset must be non-negative.")
+
+    start_time = max(0.0, start_val)
+    end_time = end_val
     if end_time <= start_time:
         end_time = start_time + 1.0  # minimum 1 second
 
     duration = end_time - start_time
-    offset = float(audio_start_offset) if audio_start_offset else 0.0
+    offset = offset_val
 
     temp_input = None
     temp_audio = None
@@ -134,15 +154,20 @@ def trim_media(
         if process.returncode != 0:
             _safe_remove(temp_output)
             err = process.stderr or "Unknown error"
+            logger.error("FFmpeg trim processing failed: %s", err[-400:])
             if "does not contain any stream" in err.lower():
                 raise RuntimeError("The source media does not contain an audio stream.")
-            raise RuntimeError(f"FFmpeg processing error: {err[-400:]}")
+            raise RuntimeError("FFmpeg processing error.")
 
         if not os.path.exists(temp_output) or os.path.getsize(temp_output) == 0:
             _safe_remove(temp_output)
             raise RuntimeError("FFmpeg generated an empty trimmed file.")
 
         return temp_output
+
+    except Exception:
+        _safe_remove(temp_output)
+        raise
 
     finally:
         # Clean up temporary downloaded input files (preserve caller-supplied local files)

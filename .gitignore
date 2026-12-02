@@ -7,6 +7,8 @@ frontend/.env
 backend/.env
 .env.*
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 cookies.txt
 clipown_cookies.txt
 *.mp4
@@ -17,8 +19,10 @@ clipown_cookies.txt
 .idea/
 bin/
 backend/bin/
+clipown_bin/
 frontend/dist/
 frontend/node_modules/
-.catalyst/
+.firebase/
+.pytest_cache/
 .venv/
 venv/

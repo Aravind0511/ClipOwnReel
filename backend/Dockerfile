@@ -1,4 +1,4 @@
-# ClipOwn Backend Dockerfile for Zoho Catalyst AppSail (Custom Docker Runtime) / VPS
+# ClipOwn Backend Dockerfile for Google Cloud Run
 # Build with: docker build --platform linux/amd64 -t clipown-backend:latest .
 
 FROM python:3.11-slim
@@ -6,7 +6,7 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     CLIPOWN_ENV=production \
-    X_ZOHO_CATALYST_LISTEN_PORT=9000
+    PORT=8080
 
 WORKDIR /app
 
@@ -20,15 +20,16 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
-# Copy backend source
+# Copy backend runtime source files only
 COPY app.py extractor.py ffmpeg_utils.py trimmer.py ./
 
-# Create non-root runtime user and ensure writable /tmp for transient media/cookie files
+# Run as non-root user with ownership of /app and clean writable /tmp
 RUN useradd -m -u 10001 appuser \
-    && chown -R appuser:appuser /app
+    && chown -R appuser:appuser /app \
+    && chmod 1777 /tmp
 USER appuser
 
-EXPOSE 9000
+EXPOSE 8080
 
-# Bind to 0.0.0.0 on AppSail's dynamic port (X_ZOHO_CATALYST_LISTEN_PORT) or PORT fallback
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${X_ZOHO_CATALYST_LISTEN_PORT:-${PORT:-9000}}"]
+# Bind to 0.0.0.0 on Cloud Run's injected PORT (defaults to 8080)
+CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-8080}"]

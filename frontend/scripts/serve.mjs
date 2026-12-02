@@ -42,7 +42,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    // SPA fallback to index.html for client-side routing compatibility (matches Catalyst Slate)
+    // SPA fallback to index.html for client-side routing compatibility (matches Firebase Hosting)
     filePath = path.join(DIST_DIR, 'index.html');
   }
 

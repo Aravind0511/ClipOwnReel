@@ -2,7 +2,7 @@
 
 A high-performance, modern web application designed to download Instagram Reels, Videos, Carousels, and Posts in crystal-clear High Definition. Built with a sleek dark glassmorphism interface, real-time clipboard integration, server-accelerated video streaming, precision clip trimmer, and zero third-party ads.
 
-🌐 **Live Production Application**: [https://instagram-reels-downloader-project.onrender.com](https://instagram-reels-downloader-project.onrender.com)
+☁️ **Target Cloud Architecture**: **Firebase Hosting** (`frontend/dist/`) + **Google Cloud Run** (`backend/` container). See [`GOOGLE_CLOUD_MIGRATION_AUDIT.md`](GOOGLE_CLOUD_MIGRATION_AUDIT.md) and [`GOOGLE_CLOUD_DEPLOYMENT.md`](GOOGLE_CLOUD_DEPLOYMENT.md) for architecture and deployment details.
 
 ---
 
@@ -29,41 +29,42 @@ A high-performance, modern web application designed to download Instagram Reels,
 
 ```
 ClipOwn/
-├── frontend/                  # Zoho Catalyst Slate ready static web app
+├── frontend/                          # Firebase Hosting ready vanilla SPA
 │   ├── public/
 │   │   ├── favicon.ico
 │   │   ├── favicon.png
-│   │   └── static/images/     # Brand logo & icons
+│   │   └── static/images/             # Brand logo & icons
 │   ├── src/
-│   │   ├── index.html         # Semantic HTML5 single-page application
-│   │   ├── css/styles.css     # Dark glassmorphism styles & responsive layout
+│   │   ├── index.html                 # Semantic HTML5 single-page application
+│   │   ├── css/styles.css             # Dark glassmorphism styles & responsive layout
 │   │   └── js/
-│   │       ├── app.js         # Client logic, Clipboard API, Lightbox & API routing
-│   │       └── jszip.min.js   # Client-side carousel ZIP packaging
+│   │       ├── app.js                 # Client logic, Clipboard API, Lightbox & API routing
+│   │       └── jszip.min.js           # Client-side carousel ZIP packaging
 │   ├── scripts/
-│   │   ├── build.mjs          # Zero-dependency build -> emits dist/ + config.js
-│   │   └── serve.mjs          # Local SPA preview server
+│   │   ├── build.mjs                  # Zero-dependency build -> emits dist/ + config.js
+│   │   └── serve.mjs                  # Local SPA preview server (127.0.0.1:4173)
 │   ├── package.json
 │   └── .env.example
-├── backend/                   # Standalone FastAPI media backend (AppSail / Docker / VPS)
-│   ├── app.py                 # FastAPI API server (X_ZOHO_CATALYST_LISTEN_PORT / PORT)
-│   ├── extractor.py           # Multi-engine Instagram extractor (yt-dlp + DASH + API)
-│   ├── ffmpeg_utils.py        # FFmpeg locator & video/audio mux/MP3 pipeline
-│   ├── trimmer.py             # Precision clip trimmer
-│   ├── requirements.txt       # Python dependencies
-│   ├── Dockerfile             # Linux AMD64 container (python:3.11-slim + ffmpeg)
+├── backend/                           # Stateless FastAPI media backend (Google Cloud Run)
+│   ├── app.py                         # FastAPI API server (binds 0.0.0.0:$PORT)
+│   ├── extractor.py                   # Multi-engine Instagram extractor (yt-dlp + DASH + API)
+│   ├── ffmpeg_utils.py                # FFmpeg locator & video/audio mux/MP3 pipeline
+│   ├── trimmer.py                     # Precision clip trimmer
+│   ├── requirements.txt               # Python dependencies
+│   ├── Dockerfile                     # Production container (python:3.11-slim + ffmpeg, non-root)
 │   ├── .dockerignore
-│   ├── app-config.json        # Catalyst AppSail Python 3.11 reference configuration
 │   └── .env.example
-├── render.yaml                # Render deployment blueprint (points to backend/)
-├── Procfile                   # Process startup config
+├── firebase.json                      # Firebase Hosting config (public: frontend/dist)
+├── .firebaserc.example                # Firebase project mapping template
+├── GOOGLE_CLOUD_MIGRATION_AUDIT.md    # Pre-modification audit & storage evaluation
+├── GOOGLE_CLOUD_DEPLOYMENT.md         # 16-step Google Cloud deployment runbook
 ├── .gitignore
-└── README.md                  # Project documentation
+└── README.md                          # Project documentation
 ```
 
 ---
 
-## 🚀 Quick Start Guide (Separated Frontend & Backend)
+## 🚀 Quick Start Guide (Local Development)
 
 ### 1. Start the Backend API (`backend/`)
 Make sure Python 3.11+ and FFmpeg are installed (or `imageio-ffmpeg` from `requirements.txt`):
@@ -71,49 +72,35 @@ Make sure Python 3.11+ and FFmpeg are installed (or `imageio-ffmpeg` from `requi
 cd backend
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn app:app --host 127.0.0.1 --port 9000
+# In .env, set CLIPOWN_ENV=development for local localhost CORS defaults
+uvicorn app:app --host 127.0.0.1 --port 8080
 ```
-API health check: `http://127.0.0.1:9000/api/health`
+API health check: `http://127.0.0.1:8080/api/health`
 
 ### 2. Build & Run the Frontend (`frontend/`)
 Requires Node.js 18+:
 ```bash
 cd frontend
 cp .env.example .env
+# frontend/.env.example defaults VITE_API_BASE_URL=http://127.0.0.1:8080
 npm run build
+npm run check
 npm run preview
 ```
 Open in browser: `http://127.0.0.1:4173`
 
 ---
 
-## ☁️ Zoho Catalyst Deployment Blueprint
+## ☁️ Google Cloud Deployment Architecture
 
-### A. Frontend on Zoho Catalyst Slate
-- **Root Directory:** `frontend`
-- **Install Command:** `npm install` (no external npm packages required)
-- **Build Command:** `npm run build`
-- **Output Directory:** `dist`
-- **Environment Variable (Catalyst Console → Slate → Environment Variables):**
-  - `VITE_API_BASE_URL=https://<your-backend-domain>` (no trailing slash)
-
-### B. Backend on Zoho Catalyst AppSail (or External VPS / Docker)
-1. **Docker Build (`linux/amd64` required by AppSail):**
-   ```bash
-   cd backend
-   docker build --platform linux/amd64 -t clipown-backend:v1.2.4 .
-   ```
-2. **Required Environment Variables:**
-   - `X_ZOHO_CATALYST_LISTEN_PORT` (injected automatically by AppSail; defaults to `9000`)
-   - `CORS_ORIGINS=https://<your-slate-domain>`
-   - `CLIPOWN_PREVIEW_CACHE_MAX=5`
-   - Optional: `INSTAGRAM_COOKIE` / `INSTAGRAM_SESSIONID` for cloud datacenter IP audio unlocking
-
-3. **Important AppSail Runtime Limits Assessment:**
-   - AppSail enforces a **hard 30-second HTTP request timeout**, **10-second port-listen startup timeout**, **5-minute inactivity scale-to-zero**, and **256 MB default RAM/disk** (configure **1024 MB+ RAM**).
-   - **Recommended Production Topology:** Host `frontend/` on **Zoho Catalyst Slate**, and evaluate your workload:
-     - Short Reels (<15s), single image posts, and metadata extraction typically finish under 30s on AppSail (`1024+ MB` RAM).
-     - Longer HD 1080p FFmpeg muxing (`/api/download`), `libx264` re-encoding (`/api/trim-download`), or multi-video server ZIPs (`/api/download-zip`) can exceed AppSail's 30s request cap. For 100% reliability on long videos without rewriting to an async job queue + Catalyst Stratus storage, point `VITE_API_BASE_URL` to a dedicated **VPS / Docker host**.
+- **Frontend (`frontend/dist/`) → Firebase Hosting**:
+  - Build with `VITE_API_BASE_URL=https://YOUR_CLOUD_RUN_SERVICE_URL npm run build` inside `frontend/`.
+  - `firebase.json` serves `frontend/dist`, applies `no-cache, no-store, must-revalidate` to `/index.html` and `/config.js`, long-lived immutable caching to `/static/**`, SPA rewrites to `/index.html`, and security headers.
+- **Backend (`backend/`) → Google Cloud Run**:
+  - Containerized via `backend/Dockerfile` (`python:3.11-slim`, system `ffmpeg`, non-root `appuser`, listening on `0.0.0.0:$PORT`).
+  - Stateless per-request processing using ephemeral `/tmp` tmpfs and `BackgroundTasks` cleanup (no Cloud Storage bucket required).
+  - Recommended Cloud Run settings: `--memory=2Gi`, `--cpu=2`, `--timeout=300`, `--concurrency=4`, `--use-http2`, plus `CORS_ORIGINS` restricted to your Firebase Hosting origins and optional `INSTAGRAM_COOKIE` via Secret Manager.
+- See [`GOOGLE_CLOUD_DEPLOYMENT.md`](GOOGLE_CLOUD_DEPLOYMENT.md) for the complete 16-step deployment guide.
 
 ---
 

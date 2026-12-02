@@ -9,11 +9,14 @@ import re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from collections import OrderedDict
 import json
+import logging
 import tempfile
 import urllib.parse
 import uuid
 import xml.etree.ElementTree as ET
 import requests
+
+logger = logging.getLogger("clipown")
 try:
     from curl_cffi import requests as curl_requests
 except ImportError:
@@ -115,6 +118,9 @@ def get_media_meta(identifier: str) -> dict:
     return {}
 
 
+_COOKIE_CTRL_CHARS_RE = re.compile(r"[\r\n\t\x00]")
+
+
 def _parse_cookie_dict(cookie_str: str) -> dict:
     """Parses Netscape cookies, key=value pairs, or bare sessionid tokens into a dict."""
     if not cookie_str or not isinstance(cookie_str, str):
@@ -129,12 +135,23 @@ def _parse_cookie_dict(cookie_str: str) -> dict:
             line = line.strip()
             if not line or line.startswith('#'):
                 continue
-            parts = line.split()
+            parts = line.split("\t") if "\t" in line else line.split()
             if len(parts) >= 7:
-                cookie_dict[parts[5]] = parts[6].strip()
+                domain = parts[0].strip().lower()
+                if not (domain == "instagram.com" or domain.endswith(".instagram.com")):
+                    continue
+                key = parts[5].strip()
+                val = parts[6].strip()
+                if (
+                    key
+                    and val
+                    and not _COOKIE_CTRL_CHARS_RE.search(key)
+                    and not _COOKIE_CTRL_CHARS_RE.search(val)
+                ):
+                    cookie_dict[key] = val
         return cookie_dict
 
-    if "=" not in cleaned and "\t" not in cleaned and "\n" not in cleaned and len(cleaned) > 10:
+    if "=" not in cleaned and not _COOKIE_CTRL_CHARS_RE.search(cleaned) and len(cleaned) > 10:
         return {"sessionid": cleaned}
 
     for item in cleaned.split(";"):
@@ -143,7 +160,12 @@ def _parse_cookie_dict(cookie_str: str) -> dict:
             continue
         key, val = item.split("=", 1)
         key, val = key.strip(), val.strip()
-        if key and val:
+        if (
+            key
+            and val
+            and not _COOKIE_CTRL_CHARS_RE.search(key)
+            and not _COOKIE_CTRL_CHARS_RE.search(val)
+        ):
             cookie_dict[key] = val
     return cookie_dict
 
@@ -158,6 +180,8 @@ def is_valid_instagram_cookie(cookie_str: str) -> bool:
 
     # Bare sessionid token check (must look like <numeric_userid>:<token> or %3A)
     if "=" not in c and "\t" not in c and "\n" not in c and "# Netscape" not in c:
+        if _COOKIE_CTRL_CHARS_RE.search(c):
+            return False
         if len(c) >= 15 and c.lower() not in _INVALID_COOKIE_VALUES and ("%3A" in c or ":" in c):
             prefix = c.split("%3A")[0].split(":")[0]
             return prefix.isdigit() and len(prefix) >= 5
@@ -169,41 +193,29 @@ def is_valid_instagram_cookie(cookie_str: str) -> bool:
 
 
 def _load_effective_cookie(cookie_string: str = None, purge_invalid_file: bool = False) -> str:
-    """Returns a validated cookie string from explicit input or cookies.txt, or None."""
+    """Returns a validated cookie string from explicit input or read-only local fallback, or None."""
     effective = cookie_string
-    if not effective and os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
+    if effective is None and os.path.exists(COOKIE_FILE_PATH) and os.path.getsize(COOKIE_FILE_PATH) > 10:
         try:
             with open(COOKIE_FILE_PATH, "r", encoding="utf-8") as f:
                 content = f.read().strip()
             if is_valid_instagram_cookie(content):
                 effective = content
-            elif purge_invalid_file:
-                try:
-                    os.remove(COOKIE_FILE_PATH)
-                except OSError:
-                    pass
         except Exception:
             pass
 
     if effective and not is_valid_instagram_cookie(effective):
         return None
-    return effective
+    return effective.strip() if isinstance(effective, str) and effective.strip() else None
 
 
 def convert_to_netscape_content(cookie_str: str) -> str:
     """
     Converts a raw cookie string, key-value pairs, or raw sessionid into standard Netscape format.
-    Automatically extracts and attaches ds_user_id and fallback csrftoken if missing.
+    Automatically extracts and attaches ds_user_id and fallback csrftoken if missing, while
+    stripping/rejecting control characters to prevent Netscape cookie file injection.
     """
-    cleaned = cookie_str.strip()
-    if "# Netscape" in cleaned:
-        if "ds_user_id" not in cleaned and "sessionid" in cleaned:
-            sess_val = _parse_cookie_dict(cleaned).get("sessionid", "")
-            user_id = sess_val.split("%3A")[0].split(":")[0]
-            if user_id.isdigit():
-                cleaned += f"\n.instagram.com\tTRUE\t/\tTRUE\t2147483647\tds_user_id\t{user_id}\n"
-        return cleaned
-
+    cleaned = cookie_str.strip() if isinstance(cookie_str, str) else ""
     cookie_dict = _parse_cookie_dict(cleaned)
     if "sessionid" in cookie_dict and "ds_user_id" not in cookie_dict:
         sess_val = cookie_dict["sessionid"]
@@ -216,17 +228,21 @@ def convert_to_netscape_content(cookie_str: str) -> str:
 
     lines = ["# Netscape HTTP Cookie File\n"]
     for k, v in cookie_dict.items():
-        lines.append(f".instagram.com\tTRUE\t/\tTRUE\t2147483647\t{k}\t{v}\n")
+        clean_k = _COOKIE_CTRL_CHARS_RE.sub("", str(k)).strip()
+        clean_v = _COOKIE_CTRL_CHARS_RE.sub("", str(v)).strip()
+        if clean_k and clean_v:
+            lines.append(f".instagram.com\tTRUE\t/\tTRUE\t2147483647\t{clean_k}\t{clean_v}\n")
     return "".join(lines)
 
 
 def create_netscape_cookiefile(cookie_str: str) -> str:
     """
-    Writes a temporary Netscape-formatted cookie file for yt-dlp.
+    Writes a per-request temporary Netscape-formatted cookie file for yt-dlp.
     """
     content = convert_to_netscape_content(cookie_str)
     cookie_path = os.path.join(tempfile.gettempdir(), f"clipown_cookie_{uuid.uuid4().hex[:8]}.txt")
-    with open(cookie_path, "w", encoding="utf-8") as f:
+    fd = os.open(cookie_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(content)
     return cookie_path
 
@@ -832,7 +848,7 @@ def extract_from_polaris_html(html_text: str) -> dict:
         return None
 
 
-def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
+def extract_via_direct_api(url: str, cookie_string: str = None, cookie_override: str = None) -> dict:
     """
     Directly queries Instagram's authenticated media info API.
     Fast, reliable, and provides authentic DASH 1080p, dedicated AAC audio, and progressive streams.
@@ -846,7 +862,8 @@ def extract_via_direct_api(url: str, cookie_string: str = None) -> dict:
         return None
     media_id = shortcode_to_media_id(shortcode)
 
-    raw_cookie = _load_effective_cookie(cookie_string)
+    chosen_cookie = cookie_override if cookie_override is not None else cookie_string
+    raw_cookie = _load_effective_cookie(chosen_cookie)
     if not raw_cookie:
         return None
 
@@ -1087,13 +1104,14 @@ def _is_valid_instagram_domain(url: str) -> bool:
         return False
 
 
-def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
+def extract_via_ytdlp(url: str, cookie_string: str = None, cookie_override: str = None) -> dict:
     """
     Extracts authentic Instagram media via yt-dlp by parsing the web DASH manifest.
     This extracts the complete master audio stream containing the creator's speaking voice + synchronized BGM!
     """
     normalized_url, shortcode = clean_instagram_url(url)
-    effective_cookie = _load_effective_cookie(cookie_string, purge_invalid_file=True)
+    chosen_cookie = cookie_override if cookie_override is not None else cookie_string
+    effective_cookie = _load_effective_cookie(chosen_cookie)
     ffmpeg_bin = ensure_ffmpeg()
 
     # Pass 1: Try without cookies first (web player gets complete master audio track with voice + BGM)
@@ -1550,6 +1568,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
 
     err_text = str(last_error) if last_error else "Unknown error"
     err_lower = err_text.lower()
+    logger.error("yt-dlp extraction failed for %s: %s", normalized_url, err_text)
     if effective_cookie and any(term in err_lower for term in ("login", "checkpoint", "unauthorized", "expecting value in ''")):
         return {
             "success": False,
@@ -1561,16 +1580,15 @@ def extract_via_ytdlp(url: str, cookie_string: str = None) -> dict:
     elif "login" in err_lower or "private" in err_lower:
         msg = "This Instagram video is restricted or from a private account. Please add your session cookie in Settings to download."
     else:
-        msg = f"Failed to extract media: {err_text.splitlines()[-1] if err_text else 'Unknown error'}"
+        msg = "Failed to extract media from Instagram. Please verify the URL is public or try adding an Instagram session cookie in Settings."
 
     return {
         "success": False,
         "message": msg,
-        "error_detail": err_text
     }
 
 
-def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
+def extract_instagram_media(url: str, cookie_string: str = None, cookie_override: str = None) -> dict:
     """
     Extracts authentic Instagram media information and direct CDN video stream URLs.
     Prioritizes full master audio stream extraction (speaking voice + mixed BGM)
@@ -1583,17 +1601,18 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
         }
 
     normalized_url, shortcode = clean_instagram_url(url)
-    effective_cookie = _load_effective_cookie(cookie_string)
+    chosen_cookie = cookie_override if cookie_override is not None else cookie_string
+    effective_cookie = _load_effective_cookie(chosen_cookie)
 
     # 1. First, check direct authenticated API if cookies are available (retrieves HD profile pic, caption, etc.)
     direct_res = None
     if effective_cookie and len(effective_cookie.strip()) > 10:
         try:
-            direct_res = extract_via_direct_api(normalized_url, effective_cookie)
+            direct_res = extract_via_direct_api(normalized_url, cookie_override=effective_cookie)
             if direct_res and direct_res.get('session_expired'):
                 return direct_res
         except Exception as e:
-            print(f"Direct API extraction attempt skipped: {e}")
+            logger.warning("Direct API extraction attempt skipped: %s", e)
 
     # If direct_res found carousel, image, or authentic master DASH audio stream:
     if direct_res and direct_res.get('success'):
@@ -1602,7 +1621,7 @@ def extract_instagram_media(url: str, cookie_string: str = None) -> dict:
             return direct_res
 
     # 2. Extract via yt-dlp:
-    yt_res = extract_via_ytdlp(normalized_url, effective_cookie)
+    yt_res = extract_via_ytdlp(normalized_url, cookie_override=effective_cookie)
     if yt_res and yt_res.get('session_expired'):
         return yt_res
     if yt_res and yt_res.get('success') and (yt_res.get('has_audio') or yt_res.get('media_type') in ('carousel', 'image')):

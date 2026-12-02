@@ -50,7 +50,7 @@ function normalizeBaseUrl(raw) {
 }
 
 function build() {
-  // Load local .env if present (Catalyst Slate console env vars take precedence)
+  // Load local .env if present (process/CI environment variables take precedence)
   loadEnvFile(path.join(FRONTEND_ROOT, '.env'));
 
   const apiBaseUrl = normalizeBaseUrl(
@@ -105,6 +105,15 @@ function build() {
     if (!fs.existsSync(target)) {
       throw new Error(`Build verification failed: missing output file ${rel}`);
     }
+  }
+
+  // 6. Verify dist/config.js accurately reflects current environment (no stale URLs)
+  const emittedConfig = fs.readFileSync(path.join(DIST_DIR, 'config.js'), 'utf8');
+  if (!emittedConfig.includes(`"API_BASE_URL": ${JSON.stringify(apiBaseUrl)}`)) {
+    throw new Error('Build verification failed: dist/config.js API_BASE_URL mismatch');
+  }
+  if (!apiBaseUrl && /https?:\/\//i.test(emittedConfig)) {
+    throw new Error('Build verification failed: dist/config.js contains stale URL while API_BASE_URL is unset');
   }
 
   console.log(
