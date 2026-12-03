@@ -1732,8 +1732,8 @@ input {
 
 .footer-top-grid {
     display: grid;
-    grid-template-columns: 1.4fr 1fr 1.4fr;
-    gap: 40px;
+    grid-template-columns: 1.3fr 0.9fr 1.1fr 1.3fr;
+    gap: 32px;
     align-items: start;
 }
 
@@ -3862,3 +3862,64 @@ input {
 }
 
 
+
+
+/* --------------------------------------------------------------------------
+   Mobile & Tablet Responsiveness Polish (320px - 1024px)
+   -------------------------------------------------------------------------- */
+html,
+body {
+    overflow-x: hidden;
+    max-width: 100%;
+}
+
+@media (max-width: 1024px) {
+    .footer-top-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+    }
+}
+
+@media (max-width: 640px) {
+    .footer-top-grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+
+    .btn-primary,
+    .btn-secondary,
+    .btn-settings,
+    .btn-download-action,
+    .btn-trim-download,
+    .faq-question,
+    .footer-links-list a,
+    .legal-link {
+        min-height: 44px;
+    }
+
+    .modal-card {
+        max-height: 90dvh;
+        overflow-y: auto;
+    }
+
+    .preview-video,
+    .preview-img {
+        max-width: 100%;
+        height: auto;
+    }
+}
+
+@media (max-width: 360px) {
+    .container {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    .hero-title {
+        font-size: clamp(1.65rem, 6.5vw, 2.1rem);
+    }
+
+    .media-specs {
+        gap: 8px;
+    }
+}

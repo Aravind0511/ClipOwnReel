@@ -224,6 +224,13 @@ a:focus-visible {
 .legal-article li {
   color: var(--text-secondary);
   font-size: 0.97rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.legal-article code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .legal-article ul,
@@ -259,6 +266,14 @@ a:focus-visible {
   .legal-nav-list {
     flex-direction: row;
     flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .legal-nav-list a,
+  .back-home-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
 
   .legal-article {
