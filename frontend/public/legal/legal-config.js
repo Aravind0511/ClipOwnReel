@@ -8,24 +8,34 @@
 window.__CLIPOWN_LEGAL_CONFIG__ = Object.freeze({
   brandName: 'ClipOwn',
   websiteUrl: 'https://clipown.web.app',
-  effectiveDate: '[OWNER_CONFIRMATION_REQUIRED: Effective Date, e.g., December 3, 2026]',
+  effectiveDate: 'December 3, 2026',
   lastUpdated: 'December 3, 2026',
 
   // Operator / Legal Entity Details
-  operatorName: '[OWNER_CONFIRMATION_REQUIRED: Legal Operator / Business Name]',
-  operatorAddress: '[OWNER_CONFIRMATION_REQUIRED: Registered Business / Correspondence Address, India]',
+  operatorName: 'Aravind k (Individual Operator)',
+  operatorAddress: '[OWNER_CONFIRMATION_REQUIRED: Correspondence Address, India]',
   governingJurisdiction: '[OWNER_CONFIRMATION_REQUIRED: Governing Law & Courts Jurisdiction, e.g., Tiruppur / Chennai, Tamil Nadu, India]',
 
-  // Contact & Grievance Emails (do not invent unverified addresses)
-  generalSupportEmail: '[OWNER_CONFIRMATION_REQUIRED: support@yourdomain.com]',
-  privacyEmail: '[OWNER_CONFIRMATION_REQUIRED: privacy@yourdomain.com]',
-  copyrightEmail: '[OWNER_CONFIRMATION_REQUIRED: copyright@yourdomain.com]',
-  grievanceOfficerName: '[OWNER_CONFIRMATION_REQUIRED: Name of Grievance Officer]',
-  grievanceOfficerEmail: '[OWNER_CONFIRMATION_REQUIRED: grievance@yourdomain.com]',
+  // Contact & Grievance Emails
+  generalSupportEmail: 'aravindvjm2004@gmail.com',
+  privacyEmail: 'aravindvjm2004@gmail.com',
+  copyrightEmail: 'aravindvjm2004@gmail.com',
+  grievanceContactEmail: 'aravindvjm2004@gmail.com',
 
   // Infrastructure & Storage
   frontendHostingProvider: 'Google Firebase Hosting',
   backendHostingProvider: 'Google Cloud Run (europe-west1)',
   analyticsProviders: 'None (no third-party analytics or advertising trackers are currently implemented)',
   mediaRetentionPolicy: 'Synchronous single-request processing in ephemeral /tmp memory; temporary files are deleted immediately after response completion (preview cache holds at most 3 recent streams in ephemeral container memory).'
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const cfg = window.__CLIPOWN_LEGAL_CONFIG__;
+  if (!cfg) return;
+  document.querySelectorAll('[data-legal-field]').forEach((el) => {
+    const key = el.getAttribute('data-legal-field');
+    if (key && cfg[key]) {
+      el.textContent = cfg[key];
+    }
+  });
 });
