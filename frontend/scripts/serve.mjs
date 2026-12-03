@@ -42,8 +42,13 @@ const server = http.createServer((req, res) => {
   }
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    // SPA fallback to index.html for client-side routing compatibility (matches Firebase Hosting)
-    filePath = path.join(DIST_DIR, 'index.html');
+    const htmlFallback = `${filePath}.html`;
+    if (fs.existsSync(htmlFallback) && fs.statSync(htmlFallback).isFile()) {
+      filePath = htmlFallback;
+    } else {
+      // SPA fallback to index.html for client-side routing compatibility (matches Firebase Hosting)
+      filePath = path.join(DIST_DIR, 'index.html');
+    }
   }
 
   const ext = path.extname(filePath).toLowerCase();
