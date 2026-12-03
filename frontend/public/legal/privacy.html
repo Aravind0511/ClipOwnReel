@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy | ClipOwn</title>
+  <meta name="description" content="Privacy Policy explaining how ClipOwn processes URLs, optional session cookies, and server logs.">
+  <link rel="canonical" href="https://clipown.web.app/legal/privacy">
+  <link rel="icon" type="image/png" href="/static/images/favicon.png?v=2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/legal/legal.css">
+</head>
+<body>
+  <header class="legal-header">
+    <div class="legal-header-inner">
+      <a href="/" class="legal-brand">
+        <img src="/static/images/clipown-logo.jpg" alt="ClipOwn Logo">
+        <span>Clip<span class="gradient-text">Own</span></span>
+      </a>
+      <a href="/" class="back-home-btn">← Back to ClipOwn</a>
+    </div>
+  </header>
+
+  <main class="legal-layout">
+    <nav class="legal-sidebar" aria-label="Legal Documents">
+      <h2 class="legal-sidebar-title">Legal Documents</h2>
+      <ul class="legal-nav-list">
+        <li><a href="/legal/terms">Terms &amp; Conditions</a></li>
+        <li><a href="/legal/privacy" aria-current="page">Privacy Policy</a></li>
+        <li><a href="/legal/copyright">Copyright Policy</a></li>
+        <li><a href="/legal/acceptable-use">Acceptable Use Policy</a></li>
+        <li><a href="/legal/disclaimer">Disclaimer</a></li>
+        <li><a href="/legal/cookies">Cookie Policy</a></li>
+        <li><a href="/legal/grievance">Contact &amp; Grievance</a></li>
+        <li><a href="/legal/data-retention">Data Retention Policy</a></li>
+      </ul>
+    </nav>
+
+    <article class="legal-article">
+      <h1>Privacy Policy</h1>
+      <div class="legal-meta">
+        <span><strong>Effective Date:</strong> [OWNER_CONFIRMATION_REQUIRED: Effective Date]</span>
+        <span><strong>Last Updated:</strong> December 3, 2026</span>
+      </div>
+
+      <h2>1. Information We Process</h2>
+      <p>ClipOwn does not require user accounts or registration. However, when you use the service, the following technical data is processed:</p>
+      <ul>
+        <li><strong>Submitted URLs &amp; Parameters:</strong> Instagram URLs, trim timestamps, and media format selections you submit to fetch, preview, trim, or download media.</li>
+        <li><strong>Optional Session Cookie (<code>X-IG-Cookie</code>):</strong> If you choose to enter an Instagram <code>sessionid</code> in Settings, it is stored locally in your browser's <code>localStorage</code> and sent per-request in the <code>X-IG-Cookie</code> header to our backend solely to fetch the requested media.</li>
+        <li><strong>IP Addresses &amp; Server Logs:</strong> Our hosting infrastructure (Google Cloud Run and Firebase Hosting) automatically processes standard HTTP request metadata, including your IP address, user-agent, request path, and timestamps, for security, abuse prevention, and operational diagnostics.</li>
+      </ul>
+
+      <h2>2. Cookies and Analytics</h2>
+      <p>ClipOwn does not currently use third-party advertising networks or analytics trackers. Please see our <a href="/legal/cookies">Cookie Policy</a> for details on browser storage.</p>
+
+      <h2>3. How Information Is Processed</h2>
+      <p>Submitted URLs are processed synchronously in ephemeral container memory/temporary storage (<code>/tmp</code>) to extract, mux, trim, or stream media directly to your browser. Temporary files are deleted immediately after the request completes.</p>
+
+      <h2>4. Data Sharing and Infrastructure Providers</h2>
+      <p>ClipOwn runs on <strong>Google Firebase Hosting</strong> (frontend) and <strong>Google Cloud Run</strong> (backend). We do not sell or rent user data. Infrastructure providers process network requests in accordance with their standard cloud security and privacy terms.</p>
+
+      <h2>5. Data Security Measures</h2>
+      <p>All traffic between your browser, Firebase Hosting, and Google Cloud Run is encrypted in transit via HTTPS. Our backend enforces strict URL validation, SSRF protections, and stateless per-request cookie handling.</p>
+
+      <h2>6. Data Retention</h2>
+      <p>Downloaded media files are not permanently stored. Cloud infrastructure logs are retained according to Google Cloud Logging configuration. See our <a href="/legal/data-retention">Data Retention and Deletion Policy</a> for full details.</p>
+
+      <h2>7. Your Rights and Contact</h2>
+      <p>Subject to applicable Indian data-protection law (including the Digital Personal Data Protection Act, 2023, where applicable), you may contact us regarding privacy questions or requests at <strong>[OWNER_CONFIRMATION_REQUIRED: privacy@yourdomain.com]</strong> or via our <a href="/legal/grievance">Contact &amp; Grievance Policy</a>.</p>
+    </article>
+  </main>
+
+  <footer class="legal-footer">
+    © 2026 ClipOwn. All rights reserved. • <a href="/">Home</a> • <a href="/legal/grievance">Contact &amp; Grievance</a>
+  </footer>
+  <script src="/legal/legal-config.js"></script>
+</body>
+</html>

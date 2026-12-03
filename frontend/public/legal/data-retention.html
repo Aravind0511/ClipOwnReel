@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Retention &amp; Deletion Policy | ClipOwn</title>
+  <meta name="description" content="Data Retention and Deletion Policy describing ephemeral media processing and log retention on ClipOwn.">
+  <link rel="canonical" href="https://clipown.web.app/legal/data-retention">
+  <link rel="icon" type="image/png" href="/static/images/favicon.png?v=2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/legal/legal.css">
+</head>
+<body>
+  <header class="legal-header">
+    <div class="legal-header-inner">
+      <a href="/" class="legal-brand">
+        <img src="/static/images/clipown-logo.jpg" alt="ClipOwn Logo">
+        <span>Clip<span class="gradient-text">Own</span></span>
+      </a>
+      <a href="/" class="back-home-btn">← Back to ClipOwn</a>
+    </div>
+  </header>
+
+  <main class="legal-layout">
+    <nav class="legal-sidebar" aria-label="Legal Documents">
+      <h2 class="legal-sidebar-title">Legal Documents</h2>
+      <ul class="legal-nav-list">
+        <li><a href="/legal/terms">Terms &amp; Conditions</a></li>
+        <li><a href="/legal/privacy">Privacy Policy</a></li>
+        <li><a href="/legal/copyright">Copyright Policy</a></li>
+        <li><a href="/legal/acceptable-use">Acceptable Use Policy</a></li>
+        <li><a href="/legal/disclaimer">Disclaimer</a></li>
+        <li><a href="/legal/cookies">Cookie Policy</a></li>
+        <li><a href="/legal/grievance">Contact &amp; Grievance</a></li>
+        <li><a href="/legal/data-retention" aria-current="page">Data Retention Policy</a></li>
+      </ul>
+    </nav>
+
+    <article class="legal-article">
+      <h1>Data Retention and Deletion Policy</h1>
+      <div class="legal-meta">
+        <span><strong>Effective Date:</strong> [OWNER_CONFIRMATION_REQUIRED: Effective Date]</span>
+        <span><strong>Last Updated:</strong> December 3, 2026</span>
+      </div>
+
+      <h2>1. Temporary Downloaded-File Retention</h2>
+      <p>ClipOwn processes media synchronously in ephemeral Cloud Run container memory (<code>/tmp</code>). Temporary files created during muxing, trimming, or ZIP bundling are deleted immediately after the HTTP response completes. The in-memory preview cache holds at most 3 recent streams and is automatically evicted or destroyed when the container scales down.</p>
+
+      <h2>2. Submitted URLs &amp; Optional Cookies</h2>
+      <p>Submitted URLs are processed in memory for the duration of the request and are not stored in any database. Optional Instagram cookies (<code>X-IG-Cookie</code>) are stored only in your browser's <code>localStorage</code> and are never persisted on the server.</p>
+
+      <h2>3. Server Logs</h2>
+      <p>Google Cloud Run and Firebase Hosting generate standard operational request logs. Retention of cloud logs is governed by your Google Cloud Logging retention settings (<strong>[OWNER_CONFIRMATION_REQUIRED: Specify configured Cloud Logging retention period, e.g., 30 days]</strong>).</p>
+
+      <h2>4. User Accounts, Databases &amp; Backups</h2>
+      <p>ClipOwn has no user accounts, no application database, and no user-data backups.</p>
+
+      <h2>5. Deletion Requests &amp; Legal Exceptions</h2>
+      <p>Because ClipOwn does not store user profiles or media archives, there is no stored user media to delete. For log-related or privacy inquiries, contact <strong>[OWNER_CONFIRMATION_REQUIRED: privacy@yourdomain.com]</strong>. We may retain limited records if required to comply with applicable law or valid legal process.</p>
+    </article>
+  </main>
+
+  <footer class="legal-footer">
+    © 2026 ClipOwn. All rights reserved. • <a href="/">Home</a> • <a href="/legal/grievance">Contact &amp; Grievance</a>
+  </footer>
+  <script src="/legal/legal-config.js"></script>
+</body>
+</html>
