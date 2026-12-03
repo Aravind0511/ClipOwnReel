@@ -10,6 +10,7 @@ window.__CLIPOWN_LEGAL_CONFIG__ = Object.freeze({
   websiteUrl: 'https://clipown.web.app',
   effectiveDate: 'December 3, 2026',
   lastUpdated: 'December 3, 2026',
+  version: '1.0',
 
   // Operator / Legal Entity Details
   operatorName: 'Aravind k (Individual Operator)',
