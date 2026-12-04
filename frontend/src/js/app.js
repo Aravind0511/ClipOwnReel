@@ -191,6 +191,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function buildBrandedFilename(media, suffix, ext) {
+        const raw = (media && (media.title || media.caption || media.creator_username || media.shortcode)) || 'reel';
+        const cleaned = String(raw)
+            .replace(/[\r\n]+/g, ' ')
+            .replace(/[\\/:*?"<>|]+/g, '')
+            .replace(/\s+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 48)
+            .replace(/_+$/g, '');
+        const base = cleaned || (media && media.shortcode) || 'reel';
+        return suffix ? `${base}_${suffix}_ClipOwn.${ext}` : `${base}_ClipOwn.${ext}`;
+    }
+
     function buildMediaQuery(basePath, { url, filename, mediaType, shortcode, audioUrl, audioStart, audioStartOffset, duration, start, end } = {}) {
         const params = new URLSearchParams();
         if (url != null) params.set('url', url);
@@ -993,16 +1006,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!audioSrc) return;
 
             showToast('Initiating Carousel Audio download (MP3)...', 'success');
+            const audioFn = buildBrandedFilename(currentMedia, 'Carousel_Audio', 'mp3');
             const downloadPath = buildMediaQuery('/api/download', {
                 url: audioSrc,
-                filename: 'ClipOwn_Carousel_Audio.mp3',
+                filename: audioFn,
                 mediaType: 'audio',
                 shortcode: currentMedia.shortcode,
                 audioStart: currentMedia.audio_start_offset,
             });
             startProgressDownload({
                 url: getEndpointUrl(downloadPath),
-                filename: 'ClipOwn_Carousel_Audio.mp3',
+                filename: audioFn,
                 label: 'Downloading Carousel Audio (MP3)',
                 icon: 'music',
                 mediaType: 'audio',
@@ -1364,7 +1378,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!currentMedia) return;
         showToast('Initiating 1080p HD Video download (with synchronized audio)...', 'success');
         const isPost = (currentMedia.direct_link && currentMedia.direct_link.includes('/p/'));
-        const filename = isPost ? `ClipOwn_Video.mp4` : `clipown_1080p_${currentMedia.shortcode || 'video'}.mp4`;
+        const filename = buildBrandedFilename(currentMedia, isPost ? '' : '1080p', 'mp4');
         const audioToUse = currentMedia.download_url_audio || currentMedia.separate_audio_url;
         const downloadPath = buildMediaQuery('/api/download', {
             url: currentMedia.download_url_hd || currentMedia.direct_link,
@@ -1389,7 +1403,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!currentMedia) return;
         showToast('Initiating 720p Video download (with synchronized audio)...', 'success');
         const isPost = (currentMedia.direct_link && currentMedia.direct_link.includes('/p/'));
-        const filename = isPost ? `ClipOwn_Video_720p.mp4` : `clipown_720p_${currentMedia.shortcode || 'video'}.mp4`;
+        const filename = buildBrandedFilename(currentMedia, '720p', 'mp4');
         const sdVideoSrc = currentMedia.download_url_sd || currentMedia.direct_link;
         const audioToUse = currentMedia.separate_audio_url || currentMedia.sd_audio_url || currentMedia.download_url_audio;
         const downloadPath = buildMediaQuery('/api/download', {
@@ -1420,7 +1434,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         showToast('Initiating MP3 Audio download (converting with FFmpeg)...', 'success');
         const audioSrc = currentMedia.download_url_audio || currentMedia.preview_url || currentMedia.download_url_sd || currentMedia.separate_audio_url || currentMedia.direct_link;
-        const filename = `clipown_audio_${currentMedia.shortcode || 'audio'}.mp3`;
+        const filename = buildBrandedFilename(currentMedia, 'audio', 'mp3');
         const downloadPath = buildMediaQuery('/api/download', {
             url: audioSrc,
             filename,
@@ -2149,7 +2163,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const loader = isVideo ? trimVideoLoader : trimAudioLoader;
         const ext = isVideo ? 'mp4' : 'mp3';
         const label = isVideo ? 'Trimmed Video HD (with Audio)' : 'Trimmed Audio MP3';
-        const filename = `clipown_trim_${Math.round(start)}s_to_${Math.round(end)}s_${currentMedia.shortcode || 'clip'}.${ext}`;
+        const filename = buildBrandedFilename(currentMedia, `trim_${Math.round(start)}s_to_${Math.round(end)}s`, ext);
 
         if (btn) btn.disabled = true;
         if (loader) loader.classList.remove('hidden');
