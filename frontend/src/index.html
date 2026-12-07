@@ -3,17 +3,127 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ClipOwn - Modern Instagram Video & Reel Downloader</title>
-    <!-- Favicon & Meta -->
+    <title>ClipOwn – Fast &amp; Simple Instagram Video &amp; Reels Downloader</title>
+    <meta name="description" content="Paste any public Instagram Reel, video, or post URL to preview and download in HD with ClipOwn. Fast, free, and mobile-friendly—no login required.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://clipownweb.com/">
+    <!-- Favicon & Icons -->
+    <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" href="static/images/favicon.png?v=2">
     <link rel="shortcut icon" href="static/images/favicon.ico?v=2">
-    <meta property="og:image" content="static/images/clipown-logo.jpg">
+    <link rel="apple-touch-icon" href="static/images/favicon.png">
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="ClipOwn">
+    <meta property="og:title" content="ClipOwn – Fast &amp; Simple Instagram Video &amp; Reels Downloader">
+    <meta property="og:description" content="Paste any public Instagram Reel, video, or post URL to preview and download in HD with ClipOwn. Fast, free, and mobile-friendly—no login required.">
+    <meta property="og:url" content="https://clipownweb.com/">
+    <meta property="og:image" content="https://clipownweb.com/static/images/clipown-logo.jpg">
+    <meta property="og:image:alt" content="ClipOwn Logo">
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="ClipOwn – Fast &amp; Simple Instagram Video &amp; Reels Downloader">
+    <meta name="twitter:description" content="Paste any public Instagram Reel, video, or post URL to preview and download in HD with ClipOwn. Fast, free, and mobile-friendly—no login required.">
+    <meta name="twitter:image" content="https://clipownweb.com/static/images/clipown-logo.jpg">
+    <meta name="twitter:image:alt" content="ClipOwn Logo">
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://clipownweb.com/#website",
+          "url": "https://clipownweb.com/",
+          "name": "ClipOwn",
+          "description": "Paste any public Instagram Reel, video, or post URL to preview and download in HD with ClipOwn.",
+          "inLanguage": "en",
+          "publisher": {
+            "@id": "https://clipownweb.com/#organization"
+          }
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://clipownweb.com/#organization",
+          "name": "ClipOwn",
+          "url": "https://clipownweb.com/",
+          "logo": "https://clipownweb.com/static/images/clipown-logo.jpg",
+          "email": "clipown.official@gmail.com"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://clipownweb.com/#app",
+          "name": "ClipOwn",
+          "url": "https://clipownweb.com/",
+          "applicationCategory": "MultimediaApplication",
+          "operatingSystem": "Web",
+          "isAccessibleForFree": true,
+          "description": "Web utility to preview, trim, and download public Instagram Reels, videos, MP3 audio, and carousel media in HD.",
+          "image": "https://clipownweb.com/static/images/clipown-logo.jpg"
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://clipownweb.com/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Is ClipOwn completely free to use?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes, ClipOwn is 100% free with unlimited downloads. There are no subscriptions, hidden fees, or daily download limits."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Do I need to sign in with my Instagram account?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No! You never need to enter your Instagram login credentials, passwords, or personal details. Simply paste public video links to download safely."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Where are the downloaded Instagram videos saved?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "On PC and Mac, videos are saved directly to your default Downloads folder. On iOS (iPhone/iPad), they are saved to your Files or Photos app, and on Android to your Gallery / Download directory."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can I download private Instagram posts?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "To respect privacy standards and security protocols, ClipOwn currently only extracts media from public Instagram accounts and posts."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What video quality will I receive?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "ClipOwn fetches the highest resolution stream available on Instagram servers, up to 1080p Full HD at 60 FPS in standard MP4 format."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can I download Instagram audio (MP3) and carousel posts?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. ClipOwn supports extracting MP3 audio from Reels and videos, downloading multi-slide Instagram carousel photos and videos individually or as a ZIP archive, and trimming custom start and end timestamps before saving."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
+    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
     <!-- Main Stylesheet -->
     <link rel="stylesheet" href="static/css/styles.css?v=20261201-logo-v1">
 </head>
@@ -33,7 +143,7 @@
         <div class="container nav-wrapper">
             <a href="#" class="logo">
                 <div class="logo-brand-wrap">
-                    <img src="static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="brand-logo-img">
+                    <img src="static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="brand-logo-img" width="42" height="42">
                 </div>
                 <span class="logo-text">Clip<span class="gradient-text">Own</span></span>
             </a>
@@ -69,7 +179,7 @@
                 </h1>
 
                 <p class="hero-subtitle">
-                    Paste any Instagram Reel, Video, or Post URL to preview and download directly to your device. No watermark, zero quality loss, and 100% free.
+                    Paste any public Instagram Reel, video, audio, or carousel post URL to preview, trim, and download directly to your device. Simple, fast, and free to use.
                 </p>
 
                 <!-- Input Card Component -->
@@ -449,6 +559,145 @@
                     </div>
                 </div>
 
+                <!-- Dedicated Instagram Song / Authorized Audio Downloader -->
+                <div id="songDownloaderSection" class="song-downloader-container hidden">
+                    <div class="song-card">
+                        <div class="song-header">
+                            <div class="song-artwork-wrap">
+                                <img id="songArtworkImg" src="" alt="Song Artwork" class="song-artwork hidden">
+                                <div id="songArtworkPlaceholder" class="song-artwork-placeholder">
+                                    <i data-lucide="music"></i>
+                                </div>
+                            </div>
+                            <div class="song-meta-info">
+                                <div class="song-badges">
+                                    <span id="songPlatformBadge" class="song-badge">Instagram Audio</span>
+                                    <span id="songFormatBadge" class="song-badge song-badge-secondary">MP3</span>
+                                    <span id="songQualityBadge" class="song-badge song-badge-secondary hidden"></span>
+                                </div>
+                                <h2 id="songTitleDisplay" class="song-title">Instagram Audio</h2>
+                                <p id="songArtistDisplay" class="song-artist hidden"></p>
+                                <p id="songAlbumDisplay" class="song-album hidden"></p>
+                                <div class="song-stats">
+                                    <span id="songDurationStat" class="song-stat hidden">
+                                        <i data-lucide="clock"></i> <span id="songDurationValue">0:00</span>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="songPlayerError" class="song-player-error hidden"></div>
+
+                        <!-- Authorized Source Notice & File Upload -->
+                        <div id="songRestrictedNotice" class="song-notice hidden">
+                            <div class="song-notice-icon"><i data-lucide="shield-alert"></i></div>
+                            <div class="song-notice-body">
+                                <h4>Authorized Audio Source Required</h4>
+                                <p id="songRestrictedMessage"></p>
+                            </div>
+                        </div>
+
+                        <div id="songUploadZone" class="song-upload-zone hidden">
+                            <input type="file" id="songFileInput" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.aac,.flac" class="hidden">
+                            <div class="song-upload-inner" id="songUploadDropArea">
+                                <i data-lucide="upload-cloud" class="song-upload-icon"></i>
+                                <h4>Upload Authorized Audio or Video File</h4>
+                                <p>Drag & drop or click to select MP3, M4A, WAV, OGG, AAC, FLAC, or MP4 (max 100 MB)</p>
+                                <button type="button" id="btnSongChooseFile" class="btn-secondary">
+                                    <i data-lucide="folder-open"></i> Choose Authorized File
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Audio Preview Player & Waveform -->
+                        <div id="songPlayerPanel" class="song-player-panel hidden">
+
+                            <div class="song-waveform-wrap">
+                                <canvas id="songWaveformCanvas" class="song-waveform-canvas" height="84"></canvas>
+                                <div id="songTrimTimeline" class="song-trim-timeline">
+                                    <div id="songTrimSelection" class="song-trim-selection"></div>
+                                    <div id="songPlayhead" class="song-playhead"></div>
+                                    <button type="button" id="songHandleStart" class="song-trim-handle song-handle-start" aria-label="Trim start"></button>
+                                    <button type="button" id="songHandleEnd" class="song-trim-handle song-handle-end" aria-label="Trim end"></button>
+                                </div>
+                            </div>
+
+                            <div class="song-player-controls">
+                                <div class="song-playback-buttons">
+                                    <button type="button" id="btnSongSeekBack" class="btn-icon" title="Seek -5s" aria-label="Seek backward 5 seconds">
+                                        <i data-lucide="rewind"></i>
+                                    </button>
+                                    <button type="button" id="btnSongPlayPause" class="btn-play-main" title="Play / Pause" aria-label="Play or pause">
+                                        <i data-lucide="play" id="songPlayPauseIcon"></i>
+                                    </button>
+                                    <button type="button" id="btnSongSeekFwd" class="btn-icon" title="Seek +5s" aria-label="Seek forward 5 seconds">
+                                        <i data-lucide="fast-forward"></i>
+                                    </button>
+                                    <span class="song-time-readout">
+                                        <span id="songCurrentTime">0:00</span> / <span id="songTotalTime">0:00</span>
+                                    </span>
+                                </div>
+
+                                <div class="song-volume-wrap">
+                                    <i data-lucide="volume-2" class="song-volume-icon"></i>
+                                    <input type="range" id="songVolumeSlider" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+                                </div>
+                            </div>
+
+                            <!-- Advanced Audio Trimming Controls -->
+                            <div class="song-trim-controls">
+                                <div class="song-trim-inputs">
+                                    <div class="song-time-field">
+                                        <label for="songStartInput">Start Time (s)</label>
+                                        <input type="number" id="songStartInput" min="0" step="0.1" value="0.0">
+                                    </div>
+                                    <div class="song-time-field">
+                                        <label for="songEndInput">End Time (s)</label>
+                                        <input type="number" id="songEndInput" min="0.1" step="0.1" value="0.0">
+                                    </div>
+                                    <div class="song-time-field">
+                                        <label>Selected Duration</label>
+                                        <div id="songSelectedDuration" class="song-selected-duration">0:00</div>
+                                    </div>
+                                </div>
+                                <div class="song-trim-actions">
+                                    <button type="button" id="btnSongPlaySelected" class="btn-secondary">
+                                        <i data-lucide="scissors"></i> Play Selected
+                                    </button>
+                                    <button type="button" id="btnSongPlayFull" class="btn-secondary">
+                                        <i data-lucide="play-circle"></i> Full Audio
+                                    </button>
+                                    <button type="button" id="btnSongResetTrim" class="btn-secondary">
+                                        <i data-lucide="rotate-ccw"></i> Reset Trim
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Download Actions -->
+                            <div class="song-download-actions">
+                                <button type="button" id="btnSongDownloadFull" class="btn-download-primary">
+                                    <i data-lucide="download"></i> Download Full Song (MP3)
+                                </button>
+                                <button type="button" id="btnSongDownloadTrimmed" class="btn-download-secondary">
+                                    <i data-lucide="scissors"></i> Download Trimmed Song (MP3)
+                                </button>
+                            </div>
+
+                            <!-- Download Progress -->
+                            <div id="songProgressContainer" class="song-progress-container hidden">
+                                <div class="song-progress-header">
+                                    <span id="songProgressStatus">Preparing audio...</span>
+                                </div>
+                                <div class="song-progress-track">
+                                    <div id="songProgressBar" class="song-progress-bar indeterminate"></div>
+                                </div>
+                            </div>
+
+                            <audio id="songAudioElement" preload="metadata" class="hidden"></audio>
+                        </div>
+                    </div>
+                </div>
+
             </div>
         </section>
 
@@ -482,8 +731,8 @@
                         <div class="feature-icon-wrapper gradient-bg-3">
                             <i data-lucide="shield-check"></i>
                         </div>
-                        <h3>Zero Watermarks</h3>
-                        <p>Download clean, original video files without any branding, overlays, or intrusive watermarks attached.</p>
+                        <h3>Carousel &amp; Multi-Media</h3>
+                        <p>Download multi-item Instagram carousel photos and videos individually or bundle selected items into a single ZIP archive.</p>
                     </div>
 
                     <div class="feature-card glass-panel">
@@ -506,8 +755,8 @@
                         <div class="feature-icon-wrapper gradient-bg-6">
                             <i data-lucide="lock"></i>
                         </div>
-                        <h3>Private & Safe</h3>
-                        <p>No login, no credentials required. We never track your activity or retain your downloaded videos.</p>
+                        <h3>No Account Required</h3>
+                        <p>No ClipOwn registration required. Submitted URLs are processed on demand without permanent server-side media storage.</p>
                     </div>
                 </div>
             </div>
@@ -620,6 +869,16 @@
                             <p>ClipOwn fetches the highest resolution stream available on Instagram servers, up to 1080p Full HD at 60 FPS in standard MP4 format.</p>
                         </div>
                     </div>
+
+                    <div class="faq-item glass-panel">
+                        <button class="faq-question" type="button">
+                            <span>Can I download Instagram audio (MP3) and carousel posts?</span>
+                            <i data-lucide="chevron-down" class="faq-icon"></i>
+                        </button>
+                        <div class="faq-answer">
+                            <p>Yes. ClipOwn supports extracting MP3 audio from Reels and videos, downloading multi-slide Instagram carousel photos and videos individually or as a ZIP archive, and trimming custom start and end timestamps before saving.</p>
+                        </div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -633,7 +892,7 @@
                 <div class="footer-brand">
                     <a href="#" class="logo">
                         <div class="logo-brand-wrap">
-                            <img src="static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="brand-logo-img">
+                            <img src="static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="brand-logo-img" width="42" height="42">
                         </div>
                         <span class="logo-text">Clip<span class="gradient-text">Own</span></span>
                     </a>
@@ -673,7 +932,7 @@
 
                 <!-- Developer & Contact Column -->
                 <div class="footer-col footer-contact-col">
-                    <h4 class="footer-col-title">Developer & Contact</h4>
+                    <h4 class="footer-col-title">Developer &amp; Contact</h4>
                     <div class="contact-card glass-panel">
                         <div class="contact-item">
                             <div class="contact-icon-wrap">
@@ -686,35 +945,13 @@
                         </div>
 
                         <div class="contact-item">
-                            <div class="contact-icon-wrap icon-location">
-                                <i data-lucide="map-pin"></i>
+                            <div class="contact-icon-wrap">
+                                <i data-lucide="shield-check"></i>
                             </div>
                             <div class="contact-text-group">
-                                <span class="contact-label">Location</span>
-                                <span class="contact-value">Tiruppur, Tamil Nadu, India</span>
+                                <span class="contact-label">Service Operator</span>
+                                <span class="contact-value">ClipOwn is independently operated.</span>
                             </div>
-                        </div>
-
-                        <a href="mailto:aravindvjm2004@gmail.com" class="contact-item contact-link" title="Send email">
-                            <div class="contact-icon-wrap icon-email">
-                                <i data-lucide="mail"></i>
-                            </div>
-                            <div class="contact-text-group">
-                                <span class="contact-label">Email Support</span>
-                                <span class="contact-value">aravindvjm2004@gmail.com</span>
-                            </div>
-                        </a>
-
-                        <!-- Social Profiles Row -->
-                        <div class="contact-social-row">
-                            <a href="https://github.com/Aravind0511" target="_blank" rel="noopener noreferrer" class="btn-social btn-github" title="GitHub - Aravind0511">
-                                <i data-lucide="github"></i>
-                                <span>GitHub</span>
-                            </a>
-                            <a href="https://www.linkedin.com/in/aravind-k0504/" target="_blank" rel="noopener noreferrer" class="btn-social btn-linkedin" title="LinkedIn - Aravind K">
-                                <i data-lucide="linkedin"></i>
-                                <span>LinkedIn</span>
-                            </a>
                         </div>
                     </div>
                 </div>
@@ -756,7 +993,7 @@
             <!-- Tab Switcher -->
             <div class="modal-tab-bar">
                 <button type="button" class="modal-tab active" id="tabPrivacyBtn">
-                    <i data-lucide="shield"></i> Privacy Policy (Zero Tracking)
+                    <i data-lucide="shield"></i> Privacy Summary
                 </button>
                 <button type="button" class="modal-tab" id="tabTermsBtn">
                     <i data-lucide="scale"></i> Terms & Fair Use
@@ -769,24 +1006,24 @@
                     <div class="policy-highlight-box">
                         <div class="highlight-icon"><i data-lucide="lock"></i></div>
                         <div class="highlight-text">
-                            <h4>100% Anonymous & Zero Data Logging</h4>
-                            <p>ClipOwn does not require user registration, does not track your IP address, and never stores the Instagram media or links you download.</p>
+                            <h4>Ephemeral Processing &amp; No Registration</h4>
+                            <p>ClipOwn does not require user registration and does not permanently store submitted URLs or downloaded media files. See our full <a href="/legal/privacy">Privacy Policy</a> for details on server logs and analytics.</p>
                         </div>
                     </div>
 
                     <div class="policy-section">
-                        <h5>1. No User Data Collection</h5>
-                        <p>We do not collect personal identifying information such as names, phone numbers, or passwords. Any optional session cookies provided are stored strictly locally in your browser's <code>localStorage</code> and are never transmitted to third parties.</p>
+                        <h5>1. No User Account Required</h5>
+                        <p>We do not require personal identifying information such as names, phone numbers, or passwords. Any optional session cookies provided are stored strictly locally in your browser's <code>localStorage</code> and sent per-request only when fetching requested media.</p>
                     </div>
 
                     <div class="policy-section">
-                        <h5>2. No Server-Side Media Storage</h5>
-                        <p>Downloaded videos and audio tracks are streamed directly in real-time from content delivery networks to your browser with <code>attachment</code> streaming. Our servers do not retain, cache, or archive any media files after transmission.</p>
+                        <h5>2. Ephemeral Media Processing</h5>
+                        <p>Downloaded videos and audio tracks are processed synchronously and streamed to your browser with <code>attachment</code> headers. Temporary files are removed after request completion.</p>
                     </div>
 
                     <div class="policy-section">
-                        <h5>3. No Tracking Cookies or Third-Party Ads</h5>
-                        <p>ClipOwn does not use tracking pixels, cross-site analytics, or invasive advertising networks. Your downloading activity remains private and confidential.</p>
+                        <h5>3. Analytics &amp; Cookies</h5>
+                        <p>ClipOwn uses aggregated Firebase Analytics (GA4) for usage metrics without advertising personalization or third-party ad networks. Read our <a href="/legal/privacy">Privacy Policy</a> and <a href="/legal/cookies">Cookie Policy</a> for full details.</p>
                     </div>
                 </div>
 
@@ -925,7 +1162,10 @@
 
     <!-- JSZip for in-browser client bundling -->
     <script src="static/js/jszip.min.js"></script>
+    <!-- Firebase Analytics (GA4) -->
+    <script type="module" src="static/js/analytics.js?v=20261204-v1"></script>
     <!-- Application Script -->
-    <script src="static/js/app.js?v=20260919-v1"></script>
+    <script src="static/js/app.js?v=20261204-v2"></script>
+    <script src="static/js/song-downloader.js?v=20261207-v1"></script>
 </body>
 </html>
