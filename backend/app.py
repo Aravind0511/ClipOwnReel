@@ -21,7 +21,7 @@ import urllib.parse
 import uuid
 import zipfile
 from typing import List, Optional
-from fastapi import FastAPI, Query, HTTPException, Request, Response, BackgroundTasks
+from fastapi import FastAPI, Query, HTTPException, Request, Response, BackgroundTasks, File, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,6 +35,15 @@ from extractor import (
     parse_dash_manifest_streams,
 )
 from trimmer import trim_media
+from song_service import (
+    InstagramUrlClassifier,
+    InstagramSongMetadataService,
+    AuthorizedAudioSourceService,
+    AudioProcessingService,
+    AudioFilenameService,
+    TemporaryFileCleanupService,
+    MAX_AUDIO_UPLOAD_BYTES,
+)
 from ffmpeg_utils import (
     CHROME_USER_AGENT,
     ensure_ffmpeg,
@@ -1128,6 +1137,193 @@ async def system_diag(url: str = Query("https://www.instagram.com/reel/DbUlcPTTb
         "formats_count": len(formats_summary) if isinstance(formats_summary, list) else 0,
         "formats": formats_summary
     }
+
+# ===========================================================================
+# SONG / AUTHORIZED AUDIO DOWNLOADER ENDPOINTS
+# ===========================================================================
+
+@app.get("/api/classify-url")
+async def classify_instagram_url(url: str = Query(..., description="Instagram URL to classify")):
+    """Classifies an Instagram URL into reel_media, song_audio, or unsupported."""
+    return InstagramUrlClassifier.classify(url)
+
+
+@app.get("/api/song/info")
+async def get_song_info(request: Request, url: str = Query(..., description="Instagram song/audio attribution URL")):
+    """
+    Safely inspects an Instagram song/audio attribution URL without bypassing
+    platform access controls or DRM.
+    """
+    try:
+        return InstagramSongMetadataService.resolve_song_link(url)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.exception("Error resolving Instagram song link")
+        raise HTTPException(status_code=500, detail="Unable to process the song link.")
+
+
+@app.post("/api/song/upload")
+async def upload_authorized_song(request: Request, file: UploadFile = File(...)):
+    """
+    Accepts a user-supplied authorized audio/video file, validates its MIME type,
+    size, and audio stream via FFmpeg, and creates a temporary session for preview,
+    trimming, and MP3 export.
+    """
+    try:
+        raw_bytes = await file.read(MAX_AUDIO_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_AUDIO_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="File exceeds the 100 MB maximum size limit.")
+        result = AuthorizedAudioSourceService.store_uploaded_audio(
+            raw_bytes=raw_bytes,
+            original_filename=file.filename or "Authorized_Audio.mp3",
+            content_type=file.content_type,
+        )
+        return result
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.exception("Failed to process uploaded authorized audio")
+        raise HTTPException(status_code=500, detail="Failed to process uploaded audio file.")
+
+
+@app.get("/api/song/stream/{token}")
+async def stream_authorized_song(token: str, request: Request):
+    """Streams an uploaded authorized audio file with HTTP Range support for the audio player."""
+    session = AuthorizedAudioSourceService.get_session(token)
+    if not session or not os.path.exists(session["file_path"]):
+        raise HTTPException(status_code=404, detail="Audio session not found or expired.")
+
+    file_path = session["file_path"]
+    file_size = os.path.getsize(file_path)
+    ext = os.path.splitext(file_path)[1].lower()
+    mime_map = {
+        ".mp3": "audio/mpeg",
+        ".m4a": "audio/mp4",
+        ".aac": "audio/aac",
+        ".wav": "audio/wav",
+        ".ogg": "audio/ogg",
+        ".opus": "audio/opus",
+        ".flac": "audio/flac",
+        ".webm": "audio/webm",
+        ".mp4": "video/mp4",
+        ".mov": "video/quicktime",
+    }
+    media_type = mime_map.get(ext, "application/octet-stream")
+
+    range_header = request.headers.get("range")
+    if range_header:
+        m = re.match(r"bytes=(\d+)-(\d*)", range_header)
+        if m:
+            start = int(m.group(1))
+            end = int(m.group(2)) if m.group(2) else file_size - 1
+            if start >= file_size or end >= file_size or start > end:
+                raise HTTPException(status_code=416, detail="Requested range not satisfiable")
+            chunk_len = end - start + 1
+
+            def iter_range():
+                with open(file_path, "rb") as f:
+                    f.seek(start)
+                    remaining = chunk_len
+                    while remaining > 0:
+                        data = f.read(min(65536, remaining))
+                        if not data:
+                            break
+                        remaining -= len(data)
+                        yield data
+
+            return StreamingResponse(
+                iter_range(),
+                status_code=206,
+                media_type=media_type,
+                headers={
+                    "Content-Range": f"bytes {start}-{end}/{file_size}",
+                    "Accept-Ranges": "bytes",
+                    "Content-Length": str(chunk_len),
+                },
+            )
+
+    return FileResponse(
+        file_path,
+        media_type=media_type,
+        headers={"Accept-Ranges": "bytes"},
+    )
+
+
+@app.get("/api/song/artwork/{token}")
+async def get_song_artwork(token: str):
+    """Serves extracted embedded artwork for an uploaded authorized audio file."""
+    session = AuthorizedAudioSourceService.get_session(token)
+    if not session or not session.get("artwork_path") or not os.path.exists(session["artwork_path"]):
+        raise HTTPException(status_code=404, detail="Artwork not available.")
+    return FileResponse(session["artwork_path"], media_type="image/jpeg")
+
+
+@app.get("/api/song/download/{token}")
+async def download_authorized_song(
+    token: str,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    start: Optional[float] = Query(None, ge=0.0),
+    end: Optional[float] = Query(None, gt=0.0),
+    title: Optional[str] = Query(None),
+):
+    """
+    Exports full or trimmed authorized audio as MP3 with clean ClipOwn filename
+    (`Song_Name_ClipOwn.mp3` or `Song_Name_Trimmed_ClipOwn.mp3`).
+    """
+    session = AuthorizedAudioSourceService.get_session(token)
+    if not session or not os.path.exists(session["file_path"]):
+        raise HTTPException(status_code=404, detail="Audio session not found or expired.")
+
+    duration = session.get("duration") or 0.0
+    is_trimmed = (start is not None and start > 0) or (end is not None)
+
+    if is_trimmed:
+        start_val = start or 0.0
+        end_val = end if end is not None else duration
+        if duration > 0 and end_val > duration + 0.5:
+            end_val = duration
+        if end_val <= start_val + 0.1:
+            raise HTTPException(status_code=400, detail="Invalid trim range: end time must be greater than start time.")
+    else:
+        start_val = None
+        end_val = None
+
+    try:
+        out_mp3 = AudioProcessingService.process_song_to_mp3(
+            source_path=session["file_path"],
+            start_time=start_val,
+            end_time=end_val,
+            source_codec=session.get("codec"),
+            source_bitrate_kbps=session.get("bitrate_kbps"),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.exception("Failed to export song MP3")
+        raise HTTPException(status_code=500, detail="Failed to export MP3 audio.")
+
+    effective_title = title.strip() if (title and title.strip()) else session.get("title")
+    filename = AudioFilenameService.build_filename(effective_title, trimmed=is_trimmed)
+    encoded_fn = urllib.parse.quote(filename)
+    ascii_fn = filename.encode("ascii", "ignore").decode("ascii") or (
+        "ClipOwn_Song_Trimmed.mp3" if is_trimmed else "ClipOwn_Song.mp3"
+    )
+
+    background_tasks.add_task(TemporaryFileCleanupService.safe_remove, out_mp3)
+
+    return FileResponse(
+        out_mp3,
+        media_type="audio/mpeg",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{ascii_fn}\"; filename*=UTF-8''{encoded_fn}",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
 
 if __name__ == "__main__":
     import uvicorn
