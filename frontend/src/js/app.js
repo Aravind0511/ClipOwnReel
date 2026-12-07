@@ -372,13 +372,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        if (window.ClipOwnSongDownloader && window.ClipOwnSongDownloader.isSongAudioUrl(url)) {
-            resultState.classList.add('hidden');
-            window.ClipOwnSongDownloader.handleSongUrl(url);
-            return;
-        }
-        window.ClipOwnSongDownloader?.hide();
-
         triggerMediaFetch(url);
     });
 
