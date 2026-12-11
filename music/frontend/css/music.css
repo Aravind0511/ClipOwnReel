@@ -1007,6 +1007,12 @@ a {
     position: absolute;
     inset: 0;
     z-index: 1;
+    transition: opacity 0.2s ease;
+}
+
+.yt-player-mount.yt-idle {
+    opacity: 0;
+    pointer-events: none;
 }
 
 .yt-player-mount iframe {

@@ -420,7 +420,7 @@
         el.npSourceBadge.textContent = hasYt
             ? 'YouTube Hi-Fi'
             : (track.audioUrl ? 'Real Stream' : 'ClipOwn Stage');
-        el.ytPlayerMount.classList.toggle('hidden', !hasYt);
+        el.ytPlayerMount.classList.toggle('yt-idle', !hasYt);
         el.npEmblem.classList.toggle('hidden', hasYt || Boolean(track.artworkUrl));
 
         // Update play/pause button icon
@@ -466,6 +466,10 @@
         track.liked = !track.liked;
         renderTracks();
         renderNowPlaying();
+        const cur = getCurrentTrack();
+        if (cur && cur.youtubeId && !state.ytPlayer && window.YT && window.YT.Player) {
+            initYouTubePlayer(cur.youtubeId, false);
+        }
     }
 
     function startTimer() {
@@ -523,11 +527,15 @@
         audioEl.pause();
         audioEl.removeAttribute('src');
 
-        if (state.ytPlayer && track.youtubeId) {
-            state.ytPlayer.loadVideoById(track.youtubeId);
-            if (!autoPlay) state.ytPlayer.pauseVideo();
+        if (track.youtubeId) {
+            if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.loadVideoById === 'function') {
+                state.ytPlayer.loadVideoById(track.youtubeId);
+                if (!autoPlay && typeof state.ytPlayer.pauseVideo === 'function') state.ytPlayer.pauseVideo();
+            } else if (window.YT && window.YT.Player) {
+                initYouTubePlayer(track.youtubeId, autoPlay);
+            }
         } else {
-            if (state.ytPlayer && typeof state.ytPlayer.stopVideo === 'function') {
+            if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.stopVideo === 'function') {
                 state.ytPlayer.stopVideo();
             }
             if (track.audioUrl) {
@@ -547,14 +555,22 @@
 
         renderTracks();
         renderNowPlaying();
+        const cur = getCurrentTrack();
+        if (cur && cur.youtubeId && !state.ytPlayer && window.YT && window.YT.Player) {
+            initYouTubePlayer(cur.youtubeId, false);
+        }
     }
 
     function togglePlayPause() {
         state.isPlaying = !state.isPlaying;
         const track = getCurrentTrack();
-        if (state.ytPlayer && track.youtubeId) {
-            if (state.isPlaying) state.ytPlayer.playVideo();
-            else state.ytPlayer.pauseVideo();
+        if (track.youtubeId) {
+            if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.playVideo === 'function') {
+                if (state.isPlaying) state.ytPlayer.playVideo();
+                else state.ytPlayer.pauseVideo();
+            } else if (!state.ytPlayer && window.YT && window.YT.Player) {
+                initYouTubePlayer(track.youtubeId, state.isPlaying);
+            }
         } else if (track.audioUrl) {
             if (!audioEl.src || audioEl.src !== track.audioUrl) {
                 audioEl.src = track.audioUrl;
@@ -567,6 +583,10 @@
         else stopTimer();
         renderTracks();
         renderNowPlaying();
+        const cur = getCurrentTrack();
+        if (cur && cur.youtubeId && !state.ytPlayer && window.YT && window.YT.Player) {
+            initYouTubePlayer(cur.youtubeId, false);
+        }
     }
 
     function playNext() {
@@ -670,6 +690,10 @@
         }
         renderTracks();
         renderNowPlaying();
+        const cur = getCurrentTrack();
+        if (cur && cur.youtubeId && !state.ytPlayer && window.YT && window.YT.Player) {
+            initYouTubePlayer(cur.youtubeId, false);
+        }
     }
 
     async function loadFeed(category) {
@@ -914,24 +938,36 @@
         }
     }
 
-    // YouTube IFrame API callback
-    window.onYouTubeIframeAPIReady = () => {
-        if (!window.YT || !window.YT.Player) return;
-        state.ytPlayer = new window.YT.Player('ytPlayerMount', {
+    // YouTube IFrame API initialization (passes a real videoId so embed loads immediately)
+    function initYouTubePlayer(initialVideoId, autoPlay = false) {
+        if (state.ytPlayer || !window.YT || !window.YT.Player) return;
+        const vid = initialVideoId || (getCurrentTrack() && getCurrentTrack().youtubeId);
+        if (!vid) return;
+
+        state.ytPlayer = new window.YT.Player('ytPlayerSlot', {
             height: '100%',
             width: '100%',
+            videoId: vid,
             playerVars: {
+                autoplay: autoPlay ? 1 : 0,
                 controls: 1,
                 rel: 0,
                 modestbranding: 1,
+                playsinline: 1,
             },
             events: {
                 onReady: () => {
                     state.ytReady = true;
                     state.ytPlayer.setVolume(state.volume);
                     const track = getCurrentTrack();
-                    if (track && track.youtubeId && state.isPlaying) {
-                        state.ytPlayer.loadVideoById(track.youtubeId);
+                    if (track && track.youtubeId && track.youtubeId !== vid) {
+                        if (state.isPlaying) {
+                            state.ytPlayer.loadVideoById(track.youtubeId);
+                        } else {
+                            state.ytPlayer.cueVideoById(track.youtubeId);
+                        }
+                    } else if (state.isPlaying && typeof state.ytPlayer.playVideo === 'function') {
+                        state.ytPlayer.playVideo();
                     }
                     renderNowPlaying();
                 },
@@ -962,6 +998,13 @@
                 },
             },
         });
+    }
+
+    window.onYouTubeIframeAPIReady = () => {
+        const track = getCurrentTrack();
+        if (track && track.youtubeId) {
+            initYouTubePlayer(track.youtubeId, state.isPlaying);
+        }
     };
 
     // Wavy Progress Bar (BPM-optimized sine wave)

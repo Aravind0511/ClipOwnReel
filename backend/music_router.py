@@ -170,12 +170,17 @@ def _fetch_ytdlp_search(query: str, lang_key: str, max_results: int = 12) -> Lis
     tracks: List[Dict[str, Any]] = []
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(f"ytsearch{max_results}:{query}", download=False)
+        info = ydl.extract_info(f"ytsearch{max_results + 6}:{query}", download=False)
         for entry in (info or {}).get("entries") or []:
             vid = entry.get("id")
             if not vid:
                 continue
             dur = int(entry.get("duration") or 210)
+            # Skip shorts (<45s) and long jukeboxes (>15 min) so users get individual full songs
+            if dur < 45 or dur > 900:
+                continue
+            if len(tracks) >= max_results:
+                break
             thumbs = entry.get("thumbnails") or []
             artwork = thumbs[-1].get("url") if thumbs else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
             tracks.append({
