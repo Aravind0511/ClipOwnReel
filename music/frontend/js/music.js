@@ -861,8 +861,10 @@
             state.volume = Number(e.target.value);
             state.isMuted = state.volume === 0;
             syncSliderVars(el.volumeSlider);
+            audioEl.muted = state.isMuted;
             audioEl.volume = state.volume / 100;
-            if (state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
+            if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
+                if (!state.isMuted && typeof state.ytPlayer.unMute === 'function') state.ytPlayer.unMute();
                 state.ytPlayer.setVolume(state.volume);
             }
         });
@@ -872,8 +874,11 @@
             const targetVol = state.isMuted ? 0 : (state.volume || 80);
             el.volumeSlider.value = String(targetVol);
             syncSliderVars(el.volumeSlider);
+            audioEl.muted = state.isMuted;
             audioEl.volume = targetVol / 100;
-            if (state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
+            if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
+                if (state.isMuted && typeof state.ytPlayer.mute === 'function') state.ytPlayer.mute();
+                else if (!state.isMuted && typeof state.ytPlayer.unMute === 'function') state.ytPlayer.unMute();
                 state.ytPlayer.setVolume(targetVol);
             }
         });
@@ -958,6 +963,9 @@
             events: {
                 onReady: () => {
                     state.ytReady = true;
+                    if (!state.isMuted && typeof state.ytPlayer.unMute === 'function') {
+                        state.ytPlayer.unMute();
+                    }
                     state.ytPlayer.setVolume(state.volume);
                     const track = getCurrentTrack();
                     if (track && track.youtubeId && track.youtubeId !== vid) {
@@ -973,6 +981,12 @@
                 },
                 onStateChange: (event) => {
                     if (event.data === window.YT.PlayerState.PLAYING) {
+                        if (!state.isMuted && typeof state.ytPlayer.unMute === 'function') {
+                            state.ytPlayer.unMute();
+                        }
+                        if (typeof state.ytPlayer.setVolume === 'function') {
+                            state.ytPlayer.setVolume(state.volume);
+                        }
                         const track = getCurrentTrack();
                         const dur = Math.floor(state.ytPlayer.getDuration() || 0);
                         if (track && dur > 0) {
@@ -994,6 +1008,21 @@
                         } else {
                             playNext();
                         }
+                    }
+                },
+                onError: () => {
+                    const track = getCurrentTrack();
+                    if (track && track.youtubeId) {
+                        const fallbackUrl = `${API_BASE}/api/music/stream?video_id=${encodeURIComponent(track.youtubeId)}`;
+                        track.audioUrl = fallbackUrl;
+                        track.youtubeId = '';
+                        audioEl.src = fallbackUrl;
+                        audioEl.muted = state.isMuted;
+                        audioEl.volume = state.isMuted ? 0 : state.volume / 100;
+                        if (state.isPlaying) {
+                            audioEl.play().catch(() => {});
+                        }
+                        renderNowPlaying();
                     }
                 },
             },

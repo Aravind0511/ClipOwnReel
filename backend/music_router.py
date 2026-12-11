@@ -12,6 +12,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 import requests
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger("clipown.music")
 
@@ -348,3 +349,47 @@ async def search_music(
     except Exception as exc:
         logger.error("Music search error: %s", exc)
         raise HTTPException(status_code=502, detail="Music search failed.")
+
+
+@router.get("/stream")
+async def stream_music_audio(
+    video_id: str = Query(..., min_length=6, max_length=32, description="YouTube video ID"),
+):
+    """Fallback audio stream proxy when YouTube IFrame embedding is blocked (Error 101/150)."""
+    import yt_dlp
+
+    if not re.match(r"^[A-Za-z0-9_-]+$", video_id):
+        raise HTTPException(status_code=400, detail="Invalid video_id")
+
+    cache_key = f"stream_url:{video_id}"
+    stream_info = _get_cached(cache_key, 1800)
+
+    if not stream_info:
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "format": "bestaudio[ext=m4a]/bestaudio/best",
+            "noplaylist": True,
+            "socket_timeout": 10,
+        }
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+                stream_url = info.get("url")
+                mime = "audio/mp4" if (info.get("ext") == "m4a") else "audio/webm"
+                if not stream_url:
+                    raise ValueError("No audio stream URL")
+                stream_info = {"url": stream_url, "mime": mime}
+                _set_cached(cache_key, stream_info)
+        except Exception as exc:
+            logger.warning("yt-dlp stream extraction failed for %s: %s", video_id, exc)
+            raise HTTPException(status_code=502, detail="Unable to extract audio stream.")
+
+    def _iter_chunks():
+        with requests.get(stream_info["url"], stream=True, timeout=20) as r:
+            r.raise_for_status()
+            for chunk in r.iter_content(chunk_size=65536):
+                if chunk:
+                    yield chunk
+
+    return StreamingResponse(_iter_chunks(), media_type=stream_info["mime"])
