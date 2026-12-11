@@ -1010,20 +1010,51 @@
                         }
                     }
                 },
-                onError: () => {
+                onError: async () => {
                     const track = getCurrentTrack();
-                    if (track && track.youtubeId) {
-                        const fallbackUrl = `${API_BASE}/api/music/stream?video_id=${encodeURIComponent(track.youtubeId)}`;
-                        track.audioUrl = fallbackUrl;
-                        track.youtubeId = '';
-                        audioEl.src = fallbackUrl;
-                        audioEl.muted = state.isMuted;
-                        audioEl.volume = state.isMuted ? 0 : state.volume / 100;
-                        if (state.isPlaying) {
-                            audioEl.play().catch(() => {});
+                    if (!track || !track.youtubeId) return;
+                    const vid = track.youtubeId;
+                    track.youtubeId = '';
+
+                    // Try backend stream proxy first, then iTunes IN audio fallback so sound always plays
+                    const streamUrl = `${API_BASE}/api/music/stream?video_id=${encodeURIComponent(vid)}`;
+                    try {
+                        const headResp = await fetch(streamUrl, { method: 'HEAD' });
+                        if (headResp.ok) {
+                            track.audioUrl = streamUrl;
+                            audioEl.src = streamUrl;
+                            audioEl.muted = state.isMuted;
+                            audioEl.volume = state.isMuted ? 0 : state.volume / 100;
+                            if (state.isPlaying) await audioEl.play();
+                            renderNowPlaying();
+                            return;
                         }
-                        renderNowPlaying();
+                    } catch {
+                        // Fall through to iTunes audio fallback
                     }
+
+                    try {
+                        const cleanTitle = track.title.split('|')[0].replace(/\(.*?\)/g, '').trim();
+                        const results = await fetchItunesFallback(cleanTitle || track.title, track.language);
+                        if (results.length > 0 && results[0].audioUrl) {
+                            track.audioUrl = results[0].audioUrl;
+                            track.durationSec = results[0].durationSec || 30;
+                            audioEl.src = track.audioUrl;
+                            audioEl.muted = state.isMuted;
+                            audioEl.volume = state.isMuted ? 0 : state.volume / 100;
+                            if (state.isPlaying) await audioEl.play();
+                            renderTracks();
+                            renderNowPlaying();
+                            return;
+                        }
+                    } catch {
+                        // Ignore
+                    }
+
+                    state.isPlaying = false;
+                    stopTimer();
+                    renderTracks();
+                    renderNowPlaying();
                 },
             },
         });
