@@ -1180,12 +1180,23 @@ a {
     z-index: 2;
     height: var(--player-height);
     padding: 0 18px;
-    background: rgba(11, 13, 21, 0.96);
-    border-top: 1px solid var(--border-subtle);
+    background: rgba(11, 13, 21, 0.42);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     display: grid;
     grid-template-columns: minmax(180px, 1fr) minmax(280px, 1.4fr) minmax(180px, 1fr);
     align-items: center;
     gap: 16px;
+}
+
+.ctrl-btn:focus-visible,
+.ctrl-play-btn:focus-visible,
+.bar-like-btn:focus-visible,
+.viewport-pill:focus-visible {
+    outline: 2px solid #ec4899;
+    outline-offset: 2px;
 }
 
 .player-left {

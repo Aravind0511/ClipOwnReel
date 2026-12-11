@@ -904,6 +904,13 @@
         };
         el.openNowPlayingBtn.addEventListener('click', toggleNowPlaying);
         el.queueToggleBtn.addEventListener('click', toggleNowPlaying);
+        if (el.lyricsBtn) {
+            el.lyricsBtn.addEventListener('click', () => {
+                el.shell.classList.remove('np-collapsed');
+                el.queueToggleBtn.classList.add('active-soft');
+                el.lyricsBtn.classList.toggle('active-soft');
+            });
+        }
 
         // 390px mobile preview toggle
         el.viewportToggleBtn.addEventListener('click', () => {
