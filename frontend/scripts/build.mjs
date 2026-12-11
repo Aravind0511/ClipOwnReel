@@ -74,7 +74,7 @@ function build() {
   const configScript = `// Auto-generated at build time by scripts/build.mjs\nwindow.__CLIPOWN_CONFIG__ = Object.freeze(${JSON.stringify(configPayload, null, 2)});\n`;
   fs.writeFileSync(path.join(DIST_DIR, 'config.js'), configScript, 'utf8');
 
-  // 4. Process index.html and ensure config.js loads before static/js/app.js
+  // 4. Process index.html & music.html and ensure config.js loads before page scripts
   const indexSrc = path.join(SRC_DIR, 'index.html');
   let html = fs.readFileSync(indexSrc, 'utf8');
   const appScriptPattern = /(<script\s+src=["']static\/js\/app\.js[^"']*["']><\/script>)/i;
@@ -87,14 +87,30 @@ function build() {
   );
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), html, 'utf8');
 
+  const musicSrc = path.join(SRC_DIR, 'music.html');
+  if (fs.existsSync(musicSrc)) {
+    let musicHtml = fs.readFileSync(musicSrc, 'utf8');
+    const musicScriptPattern = /(<script\s+src=["']static\/js\/music\.js[^"']*["']><\/script>)/i;
+    if (musicScriptPattern.test(musicHtml)) {
+      musicHtml = musicHtml.replace(
+        musicScriptPattern,
+        '<script src="config.js"></script>\n    $1'
+      );
+    }
+    fs.writeFileSync(path.join(DIST_DIR, 'music.html'), musicHtml, 'utf8');
+  }
+
   // 5. Verify required output assets exist in dist/
   const requiredOutputs = [
     'index.html',
+    'music.html',
     'config.js',
     'favicon.ico',
     'favicon.png',
     'static/css/styles.css',
+    'static/css/music.css',
     'static/js/app.js',
+    'static/js/music.js',
     'static/js/jszip.min.js',
     'static/images/clipown-logo.jpg',
     'static/images/favicon.ico',
