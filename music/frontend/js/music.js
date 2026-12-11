@@ -929,11 +929,35 @@
                 onReady: () => {
                     state.ytReady = true;
                     state.ytPlayer.setVolume(state.volume);
+                    const track = getCurrentTrack();
+                    if (track && track.youtubeId && state.isPlaying) {
+                        state.ytPlayer.loadVideoById(track.youtubeId);
+                    }
                     renderNowPlaying();
                 },
                 onStateChange: (event) => {
-                    if (event.data === window.YT.PlayerState.ENDED) {
-                        playNext();
+                    if (event.data === window.YT.PlayerState.PLAYING) {
+                        const track = getCurrentTrack();
+                        const dur = Math.floor(state.ytPlayer.getDuration() || 0);
+                        if (track && dur > 0) {
+                            track.durationSec = dur;
+                        }
+                        state.isPlaying = true;
+                        startTimer();
+                        renderTracks();
+                        renderNowPlaying();
+                    } else if (event.data === window.YT.PlayerState.PAUSED) {
+                        state.isPlaying = false;
+                        stopTimer();
+                        renderTracks();
+                        renderNowPlaying();
+                    } else if (event.data === window.YT.PlayerState.ENDED) {
+                        if (state.repeat) {
+                            state.ytPlayer.seekTo(0, true);
+                            state.ytPlayer.playVideo();
+                        } else {
+                            playNext();
+                        }
                     }
                 },
             },
