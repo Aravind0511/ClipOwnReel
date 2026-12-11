@@ -111,6 +111,7 @@
         timerId: null,
         ytPlayer: null,
         ytReady: false,
+        pendingYtTrackId: null,
         provider: 'loading',
         searchDebounceId: null,
         contextTrackId: null,
@@ -118,9 +119,31 @@
         historyIndex: 0,
     };
 
+    const SEARCH_HISTORY_KEY = 'clipown_music_search_history';
+    const KEYWORD_SUGGESTIONS = [
+        'Anirudh Tamil Hits',
+        'A.R. Rahman Tamil',
+        'Yuvan Shankar Raja',
+        'Arijit Singh Hindi',
+        'Sushin Shyam Malayalam',
+        'Thaman S Telugu',
+        'Devi Sri Prasad',
+        'Kollywood Melody',
+        'Bollywood Night Drive',
+        'Lo-Fi Chill Beats',
+        'Synthwave Electronic',
+        'Puli Tamil Songs',
+    ];
+
     const el = {
         shell: document.getElementById('musicShell'),
         nowPlayingPanel: document.getElementById('nowPlayingPanel'),
+        searchViewPanel: document.getElementById('searchViewPanel'),
+        searchHistoryChips: document.getElementById('searchHistoryChips'),
+        searchRecChips: document.getElementById('searchRecChips'),
+        searchRecHeading: document.getElementById('searchRecHeading'),
+        clearSearchHistoryBtn: document.getElementById('clearSearchHistoryBtn'),
+        mobileSearchBtn: document.getElementById('mobileSearchBtn'),
         trackList: document.getElementById('trackList'),
         playlistList: document.getElementById('playlistList'),
         upNextList: document.getElementById('upNextList'),
@@ -241,10 +264,102 @@
 
         if (recordHistory) pushHistory(snap);
         updateHistoryButtons();
+        renderSearchView();
         renderTracks();
         if (!state.searchQuery.trim()) {
             loadFeed(state.activeCategory);
         }
+    }
+
+    function getSearchHistory() {
+        try {
+            const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function saveSearchHistory(term) {
+        const clean = (term || '').trim();
+        if (clean.length < 2) return;
+        const next = [clean, ...getSearchHistory().filter((t) => t.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+        try {
+            localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
+        } catch {
+            // Ignore storage quota errors
+        }
+        renderSearchView();
+    }
+
+    function removeSearchHistoryItem(term) {
+        const next = getSearchHistory().filter((t) => t !== term);
+        try {
+            localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
+        } catch {
+            // Ignore
+        }
+        renderSearchView();
+    }
+
+    function renderSearchView() {
+        if (!el.searchViewPanel) return;
+        const isSearch = state.activeView === 'search';
+        el.searchViewPanel.classList.toggle('hidden', !isSearch);
+        if (!isSearch) return;
+
+        // 1. Recent Searches
+        const history = getSearchHistory();
+        el.searchHistoryChips.innerHTML = '';
+        if (history.length === 0) {
+            const empty = document.createElement('span');
+            empty.className = 'section-meta';
+            empty.textContent = 'No recent searches yet.';
+            el.searchHistoryChips.appendChild(empty);
+        } else {
+            history.forEach((term) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'search-chip';
+                chip.innerHTML = `<span>${term}</span><span class="search-chip-del" aria-label="Remove ${term}">×</span>`;
+                chip.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('search-chip-del')) {
+                        e.stopPropagation();
+                        removeSearchHistoryItem(term);
+                        return;
+                    }
+                    el.searchInput.value = term;
+                    state.searchQuery = term;
+                    runRemoteSearch(term);
+                });
+                el.searchHistoryChips.appendChild(chip);
+            });
+        }
+
+        // 2. Keyword Recommendations
+        const q = state.searchQuery.trim().toLowerCase();
+        el.searchRecHeading.textContent = q ? `Recommendations for "${state.searchQuery.trim()}"` : 'Recommended for You';
+        const trackHints = TRACKS.map((t) => t.title.split('|')[0].trim()).filter(Boolean);
+        const pool = Array.from(new Set([...KEYWORD_SUGGESTIONS, ...trackHints]));
+        const matches = q
+            ? pool.filter((item) => item.toLowerCase().includes(q)).slice(0, 8)
+            : KEYWORD_SUGGESTIONS.slice(0, 8);
+
+        el.searchRecChips.innerHTML = '';
+        (matches.length ? matches : KEYWORD_SUGGESTIONS.slice(0, 6)).forEach((rec) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'search-chip';
+            chip.textContent = rec;
+            chip.addEventListener('click', () => {
+                el.searchInput.value = rec;
+                state.searchQuery = rec;
+                saveSearchHistory(rec);
+                runRemoteSearch(rec);
+            });
+            el.searchRecChips.appendChild(chip);
+        });
     }
 
     function getFilteredTracks() {
@@ -527,13 +642,16 @@
         audioEl.removeAttribute('src');
 
         if (track.youtubeId) {
+            state.pendingYtTrackId = track.youtubeId;
             if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.loadVideoById === 'function') {
                 state.ytPlayer.loadVideoById(track.youtubeId);
+                if (autoPlay && typeof state.ytPlayer.playVideo === 'function') state.ytPlayer.playVideo();
                 if (!autoPlay && typeof state.ytPlayer.pauseVideo === 'function') state.ytPlayer.pauseVideo();
-            } else if (window.YT && window.YT.Player) {
+            } else if (!state.ytPlayer && window.YT && window.YT.Player) {
                 initYouTubePlayer(track.youtubeId, autoPlay);
             }
         } else {
+            state.pendingYtTrackId = null;
             if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.stopVideo === 'function') {
                 state.ytPlayer.stopVideo();
             }
@@ -770,14 +888,44 @@
             });
         });
 
-        // Search
+        // Search (focus or mobile button opens dedicated Search UI)
+        el.searchInput.addEventListener('focus', () => {
+            if (state.activeView !== 'search') {
+                applyNavSnapshot({ view: 'search', libView: state.activeLibView, category: state.activeCategory }, true);
+            }
+        });
+        if (el.mobileSearchBtn) {
+            el.mobileSearchBtn.addEventListener('click', () => {
+                applyNavSnapshot({ view: 'search', libView: state.activeLibView, category: state.activeCategory }, true);
+                el.searchInput.focus();
+            });
+        }
+        if (el.clearSearchHistoryBtn) {
+            el.clearSearchHistoryBtn.addEventListener('click', () => {
+                try {
+                    localStorage.removeItem(SEARCH_HISTORY_KEY);
+                } catch {
+                    // Ignore
+                }
+                renderSearchView();
+            });
+        }
+        el.searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && state.searchQuery.trim()) {
+                saveSearchHistory(state.searchQuery);
+            }
+        });
         el.searchInput.addEventListener('input', (e) => {
             state.searchQuery = e.target.value;
+            renderSearchView();
             renderTracks();
             if (state.searchDebounceId) window.clearTimeout(state.searchDebounceId);
             state.searchDebounceId = window.setTimeout(() => {
+                if (state.searchQuery.trim().length >= 2) {
+                    saveSearchHistory(state.searchQuery);
+                }
                 runRemoteSearch(state.searchQuery);
-            }, 380);
+            }, 420);
         });
 
         // Player buttons
@@ -913,10 +1061,10 @@
                         state.ytPlayer.unMute();
                     }
                     state.ytPlayer.setVolume(state.volume);
-                    const track = getCurrentTrack();
-                    if (track && track.youtubeId && track.youtubeId !== vid) {
-                        if (state.isPlaying) state.ytPlayer.loadVideoById(track.youtubeId);
-                        else state.ytPlayer.cueVideoById(track.youtubeId);
+                    const targetVid = state.pendingYtTrackId || (getCurrentTrack() && getCurrentTrack().youtubeId);
+                    if (targetVid && targetVid !== vid) {
+                        if (state.isPlaying) state.ytPlayer.loadVideoById(targetVid);
+                        else state.ytPlayer.cueVideoById(targetVid);
                     } else if (state.isPlaying && typeof state.ytPlayer.playVideo === 'function') {
                         state.ytPlayer.playVideo();
                     }

@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/music.css?v=20261211-9">
+    <link rel="stylesheet" href="static/css/music.css?v=20261211-10">
 </head>
 <body class="music-body">
     <!-- Ambient Background Glow -->
@@ -114,6 +114,12 @@
                 </div>
 
                 <div class="topbar-right">
+                    <button type="button" id="mobileSearchBtn" class="circle-icon-btn mobile-only-btn" title="Search" aria-label="Open Search">
+                        <i data-lucide="search"></i>
+                    </button>
+                    <a href="/" class="circle-icon-btn mobile-only-btn" title="Downloader" aria-label="Back to Downloader">
+                        <i data-lucide="download"></i>
+                    </a>
                     <button type="button" id="openNowPlayingBtn" class="circle-avatar-btn" title="Open Now Playing" aria-label="Toggle Now Playing">
                         CL
                     </button>
@@ -133,6 +139,24 @@
             </div>
 
             <div class="main-scroll-area">
+                <!-- Dedicated Search View (History + Keyword Recommendations) -->
+                <section id="searchViewPanel" class="search-view-panel hidden" aria-label="Search History and Recommendations">
+                    <div class="search-panel-section">
+                        <div class="search-panel-head">
+                            <h2>Recent Searches</h2>
+                            <button type="button" id="clearSearchHistoryBtn" class="btn-clear-history">Clear all</button>
+                        </div>
+                        <div id="searchHistoryChips" class="search-chips-wrap"></div>
+                    </div>
+
+                    <div class="search-panel-section">
+                        <div class="search-panel-head">
+                            <h2 id="searchRecHeading">Recommended for You</h2>
+                        </div>
+                        <div id="searchRecChips" class="search-chips-wrap"></div>
+                    </div>
+                </section>
+
                 <div class="section-head">
                     <h1 id="sectionHeading" class="section-heading">Latest &amp; Trending Tracks</h1>
                     <span id="trackCountLabel" class="section-meta">12 tracks</span>
@@ -291,6 +315,6 @@
     </dialog>
 
     <script src="https://www.youtube.com/iframe_api" async></script>
-    <script src="static/js/music.js?v=20261211-9"></script>
+    <script src="static/js/music.js?v=20261211-10"></script>
 </body>
 </html>
