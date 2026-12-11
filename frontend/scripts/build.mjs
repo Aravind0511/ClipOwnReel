@@ -6,6 +6,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const FRONTEND_ROOT = path.resolve(__dirname, '..');
 const SRC_DIR = path.join(FRONTEND_ROOT, 'src');
+const MUSIC_FRONTEND_DIR = path.resolve(FRONTEND_ROOT, '..', 'music', 'frontend');
 const PUBLIC_DIR = path.join(FRONTEND_ROOT, 'public');
 const DIST_DIR = path.join(FRONTEND_ROOT, 'dist');
 
@@ -68,6 +69,10 @@ function build() {
   // 2. Copy CSS & JS sources into dist/static/
   copyDirRecursive(path.join(SRC_DIR, 'css'), path.join(DIST_DIR, 'static', 'css'));
   copyDirRecursive(path.join(SRC_DIR, 'js'), path.join(DIST_DIR, 'static', 'js'));
+  if (fs.existsSync(MUSIC_FRONTEND_DIR)) {
+    copyDirRecursive(path.join(MUSIC_FRONTEND_DIR, 'css'), path.join(DIST_DIR, 'static', 'css'));
+    copyDirRecursive(path.join(MUSIC_FRONTEND_DIR, 'js'), path.join(DIST_DIR, 'static', 'js'));
+  }
 
   // 3. Emit runtime configuration script injected from build environment variables
   const configPayload = { API_BASE_URL: apiBaseUrl };
@@ -87,7 +92,7 @@ function build() {
   );
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), html, 'utf8');
 
-  const musicSrc = path.join(SRC_DIR, 'music.html');
+  const musicSrc = path.join(MUSIC_FRONTEND_DIR, 'music.html');
   if (fs.existsSync(musicSrc)) {
     let musicHtml = fs.readFileSync(musicSrc, 'utf8');
     const musicScriptPattern = /(<script\s+src=["']static\/js\/music\.js[^"']*["']><\/script>)/i;

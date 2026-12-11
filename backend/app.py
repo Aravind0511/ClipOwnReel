@@ -284,6 +284,16 @@ app = FastAPI(
     debug=False,
 )
 
+# Mount ClipOwn Music API router from dedicated music/ folder
+_REPO_ROOT = os.path.dirname(_BASE_APP_DIR)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+try:
+    from music.backend.router import router as music_router
+    app.include_router(music_router)
+except ImportError as _music_import_err:
+    logger.warning("ClipOwn Music router not mounted: %s", _music_import_err)
+
 # Enable scoped CORS from CORS_ORIGINS environment variable
 cors_origins = _parse_cors_origins()
 app.add_middleware(

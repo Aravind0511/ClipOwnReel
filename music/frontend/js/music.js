@@ -5,7 +5,27 @@
 (() => {
     'use strict';
 
-    const TRACKS = [
+    const CONFIG = window.__CLIPOWN_CONFIG__ || {};
+    const API_BASE = (() => {
+        if (CONFIG.API_BASE_URL) return CONFIG.API_BASE_URL.replace(/\/+$/, '');
+        if (window.location.hostname === '127.0.0.1' && window.location.port === '4173') {
+            return 'http://127.0.0.1:8080';
+        }
+        return '';
+    })();
+
+    const ITUNES_FALLBACK_TERMS = {
+        all: 'Anirudh Ravichander Tamil',
+        trending: 'Indian Top Hits',
+        tamil: 'Anirudh Ravichander Tamil',
+        hindi: 'Arijit Singh Hindi',
+        telugu: 'Thaman S Telugu',
+        malayalam: 'Sushin Shyam Malayalam',
+        electronic: 'Synthwave Electronic',
+        lofi: 'Lofi chill beats',
+    };
+
+    const FALLBACK_TRACKS = [
         {
             id: 'neon-horizons',
             title: 'Neon Horizons',
@@ -181,6 +201,10 @@
         ],
     };
 
+    let TRACKS = [...FALLBACK_TRACKS];
+    const audioEl = new Audio();
+    audioEl.preload = 'metadata';
+
     const state = {
         currentTrackId: TRACKS[0].id,
         isPlaying: false,
@@ -195,6 +219,8 @@
         timerId: null,
         ytPlayer: null,
         ytReady: false,
+        provider: 'loading',
+        searchDebounceId: null,
     };
 
     // DOM Elements
@@ -230,6 +256,7 @@
         shuffleBtn: document.getElementById('shuffleBtn'),
         repeatBtn: document.getElementById('repeatBtn'),
         seekSlider: document.getElementById('seekSlider'),
+        wavyCanvas: document.getElementById('wavyProgressCanvas'),
         currentTimeLabel: document.getElementById('currentTimeLabel'),
         durationLabel: document.getElementById('durationLabel'),
         volumeSlider: document.getElementById('volumeSlider'),
@@ -324,12 +351,16 @@
             row.className = `track-row${isCurrent ? ' is-playing' : ''}`;
             row.setAttribute('role', 'listitem');
 
+            const thumbStyle = track.artworkUrl
+                ? `background: url('${track.artworkUrl}') center / cover no-repeat, ${track.gradient}`
+                : `background: ${track.gradient}`;
+
             row.innerHTML = `
                 <button type="button" class="track-play-cell" aria-label="${isCurrent && state.isPlaying ? 'Pause' : 'Play'} ${track.title}">
                     ${isCurrent && state.isPlaying ? '<i data-lucide="pause"></i>' : (isCurrent ? '<i data-lucide="play"></i>' : idx + 1)}
                 </button>
-                <div class="track-thumb" style="background: ${track.gradient}">
-                    <i data-lucide="music"></i>
+                <div class="track-thumb" style="${thumbStyle}">
+                    ${track.artworkUrl ? '' : '<i data-lucide="music"></i>'}
                 </div>
                 <div class="track-info">
                     <div class="track-name">${track.title}</div>
@@ -357,14 +388,20 @@
 
     function renderNowPlaying() {
         const track = getCurrentTrack();
-        el.npStageCard.style.background = track.gradient;
+        const stageBg = track.artworkUrl
+            ? `linear-gradient(180deg, rgba(9,10,17,0.35) 0%, rgba(9,10,17,0.85) 100%), url('${track.artworkUrl}') center / cover no-repeat`
+            : track.gradient;
+        el.npStageCard.style.background = stageBg;
         el.npBpmChip.textContent = track.bpm;
         el.npStageTag.textContent = track.tag;
         el.npTitle.textContent = track.title;
         el.npArtist.textContent = track.artist;
         el.npLikeBtn.classList.toggle('active', track.liked);
 
-        el.barThumb.style.background = track.gradient;
+        el.barThumb.style.background = track.artworkUrl
+            ? `url('${track.artworkUrl}') center / cover no-repeat`
+            : track.gradient;
+        el.barThumb.innerHTML = track.artworkUrl ? '' : '<i data-lucide="music"></i>';
         el.barTitle.textContent = track.title;
         el.barArtist.textContent = track.artist;
         el.barLikeBtn.classList.toggle('active', track.liked);
@@ -380,9 +417,11 @@
         );
 
         const hasYt = Boolean(track.youtubeId && state.ytReady);
-        el.npSourceBadge.textContent = hasYt ? 'YouTube Hi-Fi' : 'ClipOwn Stage';
+        el.npSourceBadge.textContent = hasYt
+            ? 'YouTube Hi-Fi'
+            : (track.audioUrl ? 'Real Stream' : 'ClipOwn Stage');
         el.ytPlayerMount.classList.toggle('hidden', !hasYt);
-        el.npEmblem.classList.toggle('hidden', hasYt);
+        el.npEmblem.classList.toggle('hidden', hasYt || Boolean(track.artworkUrl));
 
         // Update play/pause button icon
         el.playPauseBtn.setAttribute('aria-label', state.isPlaying ? 'Pause' : 'Play');
@@ -437,6 +476,8 @@
             if (state.ytPlayer && track.youtubeId && typeof state.ytPlayer.getCurrentTime === 'function') {
                 const ytTime = Math.floor(state.ytPlayer.getCurrentTime() || 0);
                 state.currentTime = Math.min(ytTime, track.durationSec);
+            } else if (track.audioUrl && !audioEl.paused) {
+                state.currentTime = Math.min(Math.floor(audioEl.currentTime || 0), track.durationSec);
             } else {
                 state.currentTime += 1;
             }
@@ -478,11 +519,24 @@
         state.isPlaying = autoPlay;
 
         const track = getCurrentTrack();
+        // Stop any previous HTML5 audio stream
+        audioEl.pause();
+        audioEl.removeAttribute('src');
+
         if (state.ytPlayer && track.youtubeId) {
             state.ytPlayer.loadVideoById(track.youtubeId);
             if (!autoPlay) state.ytPlayer.pauseVideo();
-        } else if (state.ytPlayer && typeof state.ytPlayer.stopVideo === 'function') {
-            state.ytPlayer.stopVideo();
+        } else {
+            if (state.ytPlayer && typeof state.ytPlayer.stopVideo === 'function') {
+                state.ytPlayer.stopVideo();
+            }
+            if (track.audioUrl) {
+                audioEl.src = track.audioUrl;
+                audioEl.volume = state.isMuted ? 0 : state.volume / 100;
+                if (autoPlay) {
+                    audioEl.play().catch(() => {});
+                }
+            }
         }
 
         if (state.isPlaying) {
@@ -501,6 +555,13 @@
         if (state.ytPlayer && track.youtubeId) {
             if (state.isPlaying) state.ytPlayer.playVideo();
             else state.ytPlayer.pauseVideo();
+        } else if (track.audioUrl) {
+            if (!audioEl.src || audioEl.src !== track.audioUrl) {
+                audioEl.src = track.audioUrl;
+                audioEl.volume = state.isMuted ? 0 : state.volume / 100;
+            }
+            if (state.isPlaying) audioEl.play().catch(() => {});
+            else audioEl.pause();
         }
         if (state.isPlaying) startTimer();
         else stopTimer();
@@ -559,6 +620,119 @@
         });
     }
 
+    async function fetchItunesFallback(term, langKey) {
+        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&country=IN&media=music&entity=song&limit=12`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('iTunes fallback failed');
+        const json = await resp.json();
+        const labelMap = {
+            all: 'Featured',
+            trending: 'Trending',
+            tamil: 'Tamil',
+            hindi: 'Hindi',
+            telugu: 'Telugu',
+            malayalam: 'Malayalam',
+            electronic: 'Electronic',
+            lofi: 'Lo-Fi & Chill',
+        };
+        return (json.results || [])
+            .filter((r) => Boolean(r.previewUrl))
+            .map((r) => ({
+                id: `itunes-${r.trackId}`,
+                title: r.trackName || 'Untitled',
+                artist: r.artistName || 'Unknown Artist',
+                language: langKey,
+                langLabel: labelMap[langKey] || 'Music',
+                tag: `${labelMap[langKey] || 'Music'} • ${r.collectionName || 'Single'}`,
+                bpm: '114 BPM',
+                durationSec: 30,
+                gradient: 'linear-gradient(135deg, #4f46e5 0%, #8b5cf6 48%, #ec4899 100%)',
+                artworkUrl: (r.artworkUrl100 || '').replace('100x100bb', '400x400bb'),
+                youtubeId: '',
+                audioUrl: r.previewUrl,
+                trending: true,
+                liked: false,
+            }));
+    }
+
+    function mergeTracksFromApi(incoming) {
+        if (!Array.isArray(incoming) || incoming.length === 0) return;
+        const likedIds = new Set(TRACKS.filter((t) => t.liked).map((t) => t.id));
+        TRACKS = incoming.map((t) => ({
+            ...t,
+            liked: Boolean(t.liked || likedIds.has(t.id)),
+        }));
+        if (!TRACKS.some((t) => t.id === state.currentTrackId)) {
+            state.currentTrackId = TRACKS[0].id;
+            state.currentTime = 0;
+            state.isPlaying = false;
+            audioEl.pause();
+        }
+        renderTracks();
+        renderNowPlaying();
+    }
+
+    async function loadFeed(category) {
+        const lang = category || 'all';
+        try {
+            const resp = await fetch(`${API_BASE}/api/music/feed?lang=${encodeURIComponent(lang)}`);
+            if (resp.ok) {
+                const data = await resp.json();
+                if (Array.isArray(data.tracks) && data.tracks.length > 0) {
+                    state.provider = data.provider || 'api';
+                    mergeTracksFromApi(data.tracks);
+                    return;
+                }
+            }
+        } catch {
+            // Fall through to direct iTunes IN fetch when backend is offline
+        }
+
+        try {
+            const term = ITUNES_FALLBACK_TERMS[lang] || ITUNES_FALLBACK_TERMS.all;
+            const tracks = await fetchItunesFallback(term, lang);
+            if (tracks.length > 0) {
+                state.provider = 'itunes_direct';
+                mergeTracksFromApi(tracks);
+            }
+        } catch {
+            // Keep built-in fallback tracks if offline
+        }
+    }
+
+    async function runRemoteSearch(query) {
+        const clean = query.trim();
+        if (!clean) {
+            loadFeed(state.activeCategory);
+            return;
+        }
+        try {
+            const resp = await fetch(
+                `${API_BASE}/api/music/search?q=${encodeURIComponent(clean)}&lang=${encodeURIComponent(state.activeCategory)}`
+            );
+            if (resp.ok) {
+                const data = await resp.json();
+                if (Array.isArray(data.tracks) && data.tracks.length > 0) {
+                    state.provider = data.provider || 'api';
+                    mergeTracksFromApi(data.tracks);
+                    return;
+                }
+            }
+        } catch {
+            // Fall through to direct iTunes IN search
+        }
+
+        try {
+            const tracks = await fetchItunesFallback(clean, state.activeCategory);
+            if (tracks.length > 0) {
+                state.provider = 'itunes_direct';
+                mergeTracksFromApi(tracks);
+            }
+        } catch {
+            renderTracks();
+        }
+    }
+
     function setCategory(category) {
         state.activeCategory = category;
         document.querySelectorAll('.cat-pill').forEach((btn) => {
@@ -570,6 +744,9 @@
         });
         renderHero();
         renderTracks();
+        if (!state.searchQuery.trim()) {
+            loadFeed(category);
+        }
     }
 
     function bindEvents() {
@@ -607,6 +784,10 @@
         el.searchInput.addEventListener('input', (e) => {
             state.searchQuery = e.target.value;
             renderTracks();
+            if (state.searchDebounceId) window.clearTimeout(state.searchDebounceId);
+            state.searchDebounceId = window.setTimeout(() => {
+                runRemoteSearch(state.searchQuery);
+            }, 380);
         });
 
         // Hero actions
@@ -647,6 +828,8 @@
             const track = getCurrentTrack();
             if (state.ytPlayer && track.youtubeId && typeof state.ytPlayer.seekTo === 'function') {
                 state.ytPlayer.seekTo(state.currentTime, true);
+            } else if (track.audioUrl && Number.isFinite(audioEl.duration)) {
+                audioEl.currentTime = state.currentTime;
             }
         });
 
@@ -654,6 +837,7 @@
             state.volume = Number(e.target.value);
             state.isMuted = state.volume === 0;
             syncSliderVars(el.volumeSlider);
+            audioEl.volume = state.volume / 100;
             if (state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
                 state.ytPlayer.setVolume(state.volume);
             }
@@ -664,8 +848,18 @@
             const targetVol = state.isMuted ? 0 : (state.volume || 80);
             el.volumeSlider.value = String(targetVol);
             syncSliderVars(el.volumeSlider);
+            audioEl.volume = targetVol / 100;
             if (state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
                 state.ytPlayer.setVolume(targetVol);
+            }
+        });
+
+        audioEl.addEventListener('ended', () => {
+            if (state.repeat) {
+                audioEl.currentTime = 0;
+                audioEl.play().catch(() => {});
+            } else {
+                playNext();
             }
         });
 
@@ -746,10 +940,104 @@
         });
     };
 
+    // Wavy Progress Bar (BPM-optimized sine wave)
+    let wavePhase = 0;
+    let waveAmp = 0;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function parseBpm(bpmStr) {
+        const match = String(bpmStr || '').match(/\d+/);
+        return match ? Number(match[0]) : 110;
+    }
+
+    function drawWavyProgress() {
+        const canvas = el.wavyCanvas;
+        if (canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const width = Math.max(1, Math.floor(rect.width));
+            const height = Math.max(1, Math.floor(rect.height));
+
+            if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+                canvas.width = width * dpr;
+                canvas.height = height * dpr;
+            }
+
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, width, height);
+
+                const track = getCurrentTrack();
+                const bpm = parseBpm(track.bpm);
+                const duration = Math.max(1, track.durationSec);
+                const progress = Math.min(1, Math.max(0, state.currentTime / duration));
+
+                const pad = 6;
+                const usableW = Math.max(1, width - pad * 2);
+                const midY = height / 2;
+                const splitX = pad + usableW * progress;
+
+                // Smoothly interpolate amplitude: lively when playing, calm flat when paused
+                const targetAmp = state.isPlaying && !reducedMotion.matches
+                    ? Math.min(4.2, Math.max(2.2, (bpm / 120) * 3.2))
+                    : 0.6;
+                waveAmp += (targetAmp - waveAmp) * 0.12;
+
+                if (state.isPlaying && !reducedMotion.matches) {
+                    wavePhase += (bpm / 60) * 0.055;
+                }
+
+                // 1. Unplayed track (clean flat line)
+                ctx.beginPath();
+                ctx.moveTo(splitX, midY);
+                ctx.lineTo(pad + usableW, midY);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+
+                // 2. Played wavy portion (BPM-scaled frequency)
+                if (splitX > pad) {
+                    const freq = 0.055 + (bpm / 140) * 0.035;
+                    const grad = ctx.createLinearGradient(pad, 0, pad + usableW, 0);
+                    grad.addColorStop(0, '#6366f1');
+                    grad.addColorStop(0.55, '#c026d3');
+                    grad.addColorStop(1, '#ec4899');
+
+                    ctx.beginPath();
+                    for (let x = pad; x <= splitX; x += 2) {
+                        const t = (x - pad) * freq - wavePhase;
+                        const edgeFade = Math.min(1, (x - pad) / 8);
+                        const y = midY + Math.sin(t) * waveAmp * edgeFade;
+                        if (x === pad) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 3;
+                    ctx.lineCap = 'round';
+                    ctx.stroke();
+                }
+
+                // 3. Thumb dot
+                ctx.beginPath();
+                ctx.arc(splitX, midY, 5.5, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = 'rgba(236, 72, 153, 0.65)';
+                ctx.shadowBlur = 8;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+        window.requestAnimationFrame(drawWavyProgress);
+    }
+
     // Init
     bindEvents();
     renderLibrary();
     renderHero();
     renderTracks();
     renderNowPlaying();
+    loadFeed('all');
+    window.requestAnimationFrame(drawWavyProgress);
 })();

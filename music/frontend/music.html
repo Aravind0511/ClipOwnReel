@@ -259,17 +259,20 @@
             <div class="progress-row">
                 <span id="currentTimeLabel" class="time-label">0:00</span>
                 <label class="sr-only" for="seekSlider">Track progress</label>
-                <input
-                    type="range"
-                    id="seekSlider"
-                    class="music-slider"
-                    min="0"
-                    max="204"
-                    step="1"
-                    value="0"
-                    aria-label="Track progress"
-                    aria-valuetext="0:00 of 3:24"
-                >
+                <div class="wavy-progress-wrap">
+                    <canvas id="wavyProgressCanvas" class="wavy-progress-canvas" aria-hidden="true"></canvas>
+                    <input
+                        type="range"
+                        id="seekSlider"
+                        class="music-slider wavy-seek-input"
+                        min="0"
+                        max="204"
+                        step="1"
+                        value="0"
+                        aria-label="Track progress"
+                        aria-valuetext="0:00 of 3:24"
+                    >
+                </div>
                 <span id="durationLabel" class="time-label">3:24</span>
             </div>
         </div>
