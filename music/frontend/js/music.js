@@ -1,5 +1,5 @@
 /* ==========================================================================
-   ClipOwn Music — Client UI & YouTube IFrame Player Controller
+   ClipOwn Music — Redesigned UI & Full-Track Audio Controller
    ========================================================================== */
 
 (() => {
@@ -39,6 +39,7 @@
             trending: true,
             liked: true,
             youtubeId: '',
+            audioUrl: '',
         },
         {
             id: 'tamil-vibe-1',
@@ -53,20 +54,7 @@
             trending: true,
             liked: true,
             youtubeId: '',
-        },
-        {
-            id: 'tamil-vibe-2',
-            title: 'Chennai Rain Synth',
-            artist: 'Yuvan & Midnight Waves',
-            language: 'tamil',
-            langLabel: 'Tamil',
-            tag: 'Tamil • Melody & Synth',
-            bpm: '96 BPM',
-            durationSec: 242,
-            gradient: 'linear-gradient(135deg, #0ea5e9 0%, #6366f1 55%, #a855f7 100%)',
-            trending: true,
-            liked: false,
-            youtubeId: '',
+            audioUrl: '',
         },
         {
             id: 'hindi-vibe-1',
@@ -81,20 +69,7 @@
             trending: true,
             liked: true,
             youtubeId: '',
-        },
-        {
-            id: 'telugu-vibe-1',
-            title: 'Hyderabad Bassline',
-            artist: 'Devi Sri & Thaman Beats',
-            language: 'telugu',
-            langLabel: 'Telugu',
-            tag: 'Telugu • Tollywood Chartbuster',
-            bpm: '128 BPM',
-            durationSec: 212,
-            gradient: 'linear-gradient(135deg, #e11d48 0%, #f59e0b 100%)',
-            trending: true,
-            liked: false,
-            youtubeId: '',
+            audioUrl: '',
         },
         {
             id: 'malayalam-vibe-1',
@@ -109,97 +84,15 @@
             trending: false,
             liked: true,
             youtubeId: '',
-        },
-        {
-            id: 'lofi-1',
-            title: 'Velvet Telemetry',
-            artist: 'Luna Drift',
-            language: 'lofi',
-            langLabel: 'Lo-Fi & Chill',
-            tag: 'Lo-Fi • Late Night Focus',
-            bpm: '84 BPM',
-            durationSec: 186,
-            gradient: 'linear-gradient(135deg, #312e81 0%, #7e22ce 55%, #be185d 100%)',
-            trending: false,
-            liked: false,
-            youtubeId: '',
-        },
-        {
-            id: 'electronic-2',
-            title: 'Solaris Afterglow',
-            artist: 'Vortex & Nova',
-            language: 'electronic',
-            langLabel: 'Electronic',
-            tag: 'Electronic • Progressive',
-            bpm: '122 BPM',
-            durationSec: 224,
-            gradient: 'linear-gradient(135deg, #2563eb 0%, #7c3aed 50%, #f43f5e 100%)',
-            trending: true,
-            liked: false,
-            youtubeId: '',
+            audioUrl: '',
         },
     ];
 
-    const HERO_COPY = {
-        all: {
-            badge: 'FEATURED EDITORIAL MIX',
-            title: 'Neon Horizons — Editorial Synth & Electronic',
-            subtitle: 'Curated late-night synthwave, Kollywood hits, and high-energy regional mixes in ClipOwn Hi-Fi.',
-        },
-        trending: {
-            badge: 'INDIA & GLOBAL CHARTS',
-            title: 'Trending Now — Tamil, Hindi & Telugu Hits',
-            subtitle: 'Top-streamed chartbusters and viral reels audio curated across regional & electronic scenes.',
-        },
-        tamil: {
-            badge: 'KOLLYWOOD LATEST',
-            title: 'Tamil Latest — Anirudh, Yuvan & Indie Waves',
-            subtitle: 'Fresh Tamil film anthems, midnight melodies, and high-bitrate synth remixes.',
-        },
-        hindi: {
-            badge: 'BOLLYWOOD LATEST',
-            title: 'Hindi Hits — Skyline Ballads & Dance',
-            subtitle: 'Latest chart-topping Hindi tracks and late-night acoustic sessions.',
-        },
-        telugu: {
-            badge: 'TOLLYWOOD LATEST',
-            title: 'Telugu Beats — High-Energy Basslines',
-            subtitle: 'Trending Tollywood mass tracks and melodic club mixes.',
-        },
-        malayalam: {
-            badge: 'MOLLYWOOD INDIE',
-            title: 'Malayalam Echoes — Coastal Indie & Film',
-            subtitle: 'Atmospheric Mollywood soundtracks and folk-fusion favorites.',
-        },
-        electronic: {
-            badge: 'SYNTH & ELECTRONIC',
-            title: 'Neon Horizons — Editorial Synth & Electronic',
-            subtitle: 'Curated late-night synthwave, progressive beats, and futuristic soundscapes.',
-        },
-        lofi: {
-            badge: 'CHILL & FOCUS',
-            title: 'Lo-Fi & Chill — Late Night Coding Beats',
-            subtitle: 'Warm analog textures and downtempo grooves for deep focus.',
-        },
-    };
-
-    const LIBRARY_DATA = {
-        playlists: [
-            { name: 'Tamil Latest 2026', sub: 'Playlist • 18 songs', bg: 'linear-gradient(135deg, #ec4899, #8b5cf6)', category: 'tamil' },
-            { name: 'Hindi Night Drive', sub: 'Playlist • 14 songs', bg: 'linear-gradient(135deg, #f97316, #db2777)', category: 'hindi' },
-            { name: 'Telugu & Mollywood', sub: 'Playlist • 16 songs', bg: 'linear-gradient(135deg, #10b981, #3b82f6)', category: 'telugu' },
-            { name: 'Synthwave Editorial', sub: 'Playlist • 12 songs', bg: 'linear-gradient(135deg, #6366f1, #ec4899)', category: 'electronic' },
-        ],
-        artists: [
-            { name: 'Anirudh Ravichander', sub: 'Artist • Tamil', bg: 'linear-gradient(135deg, #db2777, #4f46e5)', category: 'tamil' },
-            { name: 'Arijit Singh', sub: 'Artist • Hindi', bg: 'linear-gradient(135deg, #f59e0b, #ef4444)', category: 'hindi' },
-            { name: 'Sushin Shyam', sub: 'Artist • Malayalam', bg: 'linear-gradient(135deg, #10b981, #0ea5e9)', category: 'malayalam' },
-        ],
-        albums: [
-            { name: 'Midnight Telemetry', sub: 'Album • KairoVibe', bg: 'linear-gradient(135deg, #4f46e5, #ec4899)', category: 'electronic' },
-            { name: 'Kollywood Afterhours', sub: 'Album • Various', bg: 'linear-gradient(135deg, #9333ea, #f43f5e)', category: 'tamil' },
-        ],
-    };
+    const PLAYLISTS = [
+        { name: 'Tamil Latest 2026', category: 'tamil' },
+        { name: 'Hindi Night Drive', category: 'hindi' },
+        { name: 'Telugu & Mollywood', category: 'telugu' },
+    ];
 
     let TRACKS = [...FALLBACK_TRACKS];
     const audioEl = new Audio();
@@ -211,9 +104,8 @@
         currentTime: 0,
         volume: 80,
         isMuted: false,
-        shuffle: false,
-        repeat: false,
         activeView: 'home',
+        activeLibView: 'playlists',
         activeCategory: 'all',
         searchQuery: '',
         timerId: null,
@@ -221,22 +113,23 @@
         ytReady: false,
         provider: 'loading',
         searchDebounceId: null,
+        contextTrackId: null,
+        historyStack: [{ view: 'home', libView: 'playlists', category: 'all' }],
+        historyIndex: 0,
     };
 
-    // DOM Elements
     const el = {
         shell: document.getElementById('musicShell'),
+        nowPlayingPanel: document.getElementById('nowPlayingPanel'),
         trackList: document.getElementById('trackList'),
+        playlistList: document.getElementById('playlistList'),
         upNextList: document.getElementById('upNextList'),
         trackCountLabel: document.getElementById('trackCountLabel'),
         sectionHeading: document.getElementById('sectionHeading'),
         searchInput: document.getElementById('musicSearchInput'),
         likedCountBadge: document.getElementById('likedCountBadge'),
-        heroBadgeText: document.getElementById('heroBadgeText'),
-        heroTitle: document.getElementById('heroTitle'),
-        heroSubtitle: document.getElementById('heroSubtitle'),
-        heroPlayBtn: document.getElementById('heroPlayBtn'),
-        heroQueueBtn: document.getElementById('heroQueueBtn'),
+        navBackBtn: document.getElementById('navBackBtn'),
+        navFwdBtn: document.getElementById('navFwdBtn'),
         npStageCard: document.getElementById('npStageCard'),
         npEmblem: document.getElementById('npEmblem'),
         ytPlayerMount: document.getElementById('ytPlayerMount'),
@@ -246,6 +139,7 @@
         npArtist: document.getElementById('npArtist'),
         npLikeBtn: document.getElementById('npLikeBtn'),
         npSourceBadge: document.getElementById('npSourceBadge'),
+        playerTrackTrigger: document.getElementById('playerTrackTrigger'),
         barThumb: document.getElementById('barThumb'),
         barTitle: document.getElementById('barTitle'),
         barArtist: document.getElementById('barArtist'),
@@ -253,8 +147,6 @@
         playPauseBtn: document.getElementById('playPauseBtn'),
         prevBtn: document.getElementById('prevBtn'),
         nextBtn: document.getElementById('nextBtn'),
-        shuffleBtn: document.getElementById('shuffleBtn'),
-        repeatBtn: document.getElementById('repeatBtn'),
         seekSlider: document.getElementById('seekSlider'),
         wavyCanvas: document.getElementById('wavyProgressCanvas'),
         currentTimeLabel: document.getElementById('currentTimeLabel'),
@@ -263,8 +155,7 @@
         muteBtn: document.getElementById('muteBtn'),
         closeNowPlayingBtn: document.getElementById('closeNowPlayingBtn'),
         openNowPlayingBtn: document.getElementById('openNowPlayingBtn'),
-        queueToggleBtn: document.getElementById('queueToggleBtn'),
-        viewportToggleBtn: document.getElementById('viewportToggleBtn'),
+        trackContextMenu: document.getElementById('trackContextMenu'),
         newPlaylistBtn: document.getElementById('newPlaylistBtn'),
         newPlaylistDialog: document.getElementById('newPlaylistDialog'),
         newPlaylistForm: document.getElementById('newPlaylistForm'),
@@ -290,9 +181,75 @@
         return TRACKS.find((t) => t.id === state.currentTrackId) || TRACKS[0];
     }
 
+    function openNowPlaying() {
+        el.shell.classList.remove('np-collapsed');
+        el.nowPlayingPanel.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeNowPlaying() {
+        el.shell.classList.add('np-collapsed');
+        el.nowPlayingPanel.setAttribute('aria-hidden', 'true');
+    }
+
+    function toggleNowPlaying() {
+        if (el.shell.classList.contains('np-collapsed')) {
+            openNowPlaying();
+        } else {
+            closeNowPlaying();
+        }
+    }
+
+    function updateHistoryButtons() {
+        el.navBackBtn.disabled = state.historyIndex <= 0;
+        el.navFwdBtn.disabled = state.historyIndex >= state.historyStack.length - 1;
+    }
+
+    function pushHistory(snapshot) {
+        const current = state.historyStack[state.historyIndex];
+        if (
+            current &&
+            current.view === snapshot.view &&
+            current.libView === snapshot.libView &&
+            current.category === snapshot.category
+        ) {
+            return;
+        }
+        state.historyStack = state.historyStack.slice(0, state.historyIndex + 1);
+        state.historyStack.push(snapshot);
+        state.historyIndex = state.historyStack.length - 1;
+        updateHistoryButtons();
+    }
+
+    function applyNavSnapshot(snap, recordHistory = false) {
+        state.activeView = snap.view;
+        state.activeLibView = snap.libView;
+        state.activeCategory = snap.category;
+
+        document.querySelectorAll('.sidebar-nav-item').forEach((b) => {
+            b.classList.toggle('active', b.dataset.view === state.activeView);
+        });
+        document.querySelectorAll('.lib-nav-item').forEach((b) => {
+            b.classList.toggle('active', b.dataset.libView === state.activeLibView);
+        });
+        document.querySelectorAll('.cat-pill').forEach((btn) => {
+            const selected = btn.dataset.category === state.activeCategory;
+            btn.setAttribute('aria-selected', String(selected));
+            if (selected) {
+                btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+        });
+
+        if (recordHistory) pushHistory(snap);
+        updateHistoryButtons();
+        renderTracks();
+        if (!state.searchQuery.trim()) {
+            loadFeed(state.activeCategory);
+        }
+    }
+
     function getFilteredTracks() {
         return TRACKS.filter((track) => {
-            if (state.activeView === 'liked' && !track.liked) return false;
+            if (state.activeLibView === 'liked' && !track.liked) return false;
 
             if (state.activeCategory === 'trending' && !track.trending) return false;
             if (
@@ -313,19 +270,32 @@
         });
     }
 
-    function renderHero() {
-        const copy = HERO_COPY[state.activeCategory] || HERO_COPY.all;
-        el.heroBadgeText.textContent = copy.badge;
-        el.heroTitle.textContent = copy.title;
-        el.heroSubtitle.textContent = copy.subtitle;
+    function renderPlaylists() {
+        el.playlistList.innerHTML = '';
+        PLAYLISTS.forEach((pl) => {
+            const li = document.createElement('li');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'nested-playlist-btn';
+            btn.textContent = pl.name;
+            btn.addEventListener('click', () => {
+                applyNavSnapshot({ view: 'home', libView: 'playlists', category: pl.category }, true);
+            });
+            li.appendChild(btn);
+            el.playlistList.appendChild(li);
+        });
     }
 
     function renderTracks() {
         const tracks = getFilteredTracks();
         el.trackCountLabel.textContent = `${tracks.length} track${tracks.length === 1 ? '' : 's'}`;
 
-        if (state.activeView === 'liked') {
+        if (state.activeLibView === 'liked') {
             el.sectionHeading.textContent = 'Liked Songs';
+        } else if (state.activeLibView === 'artists') {
+            el.sectionHeading.textContent = 'Featured Artists & Tracks';
+        } else if (state.activeLibView === 'albums') {
+            el.sectionHeading.textContent = 'Albums & Soundtracks';
         } else if (state.searchQuery.trim()) {
             el.sectionHeading.textContent = `Search Results for "${state.searchQuery.trim()}"`;
         } else {
@@ -366,10 +336,12 @@
                     <div class="track-name">${track.title}</div>
                     <div class="track-artist">${track.artist}</div>
                 </div>
-                <span class="track-lang-badge">${track.langLabel}</span>
                 <span class="track-dur">${formatTime(track.durationSec)}</span>
                 <button type="button" class="track-like-btn${track.liked ? ' liked' : ''}" aria-label="Like ${track.title}">
                     <i data-lucide="heart"></i>
+                </button>
+                <button type="button" class="track-more-btn" aria-label="More options for ${track.title}">
+                    <i data-lucide="more-horizontal"></i>
                 </button>
             `;
 
@@ -378,6 +350,10 @@
             row.querySelector('.track-like-btn').addEventListener('click', (e) => {
                 e.stopPropagation();
                 toggleLike(track.id);
+            });
+            row.querySelector('.track-more-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                openContextMenu(track.id, e.currentTarget);
             });
 
             el.trackList.appendChild(row);
@@ -423,11 +399,9 @@
         el.ytPlayerMount.classList.toggle('yt-idle', !hasYt);
         el.npEmblem.classList.toggle('hidden', hasYt || Boolean(track.artworkUrl));
 
-        // Update play/pause button icon
         el.playPauseBtn.setAttribute('aria-label', state.isPlaying ? 'Pause' : 'Play');
         el.playPauseBtn.innerHTML = `<i data-lucide="${state.isPlaying ? 'pause' : 'play'}"></i>`;
 
-        // Render Up Next
         const currentIndex = TRACKS.findIndex((t) => t.id === track.id);
         const upcoming = [
             ...TRACKS.slice(currentIndex + 1),
@@ -466,10 +440,22 @@
         track.liked = !track.liked;
         renderTracks();
         renderNowPlaying();
-        const cur = getCurrentTrack();
-        if (cur && cur.youtubeId && !state.ytPlayer && window.YT && window.YT.Player) {
-            initYouTubePlayer(cur.youtubeId, false);
-        }
+    }
+
+    function openContextMenu(trackId, anchorEl) {
+        state.contextTrackId = trackId;
+        const rect = anchorEl.getBoundingClientRect();
+        el.trackContextMenu.classList.remove('hidden');
+        const menuW = 180;
+        const left = Math.min(window.innerWidth - menuW - 12, Math.max(12, rect.right - menuW));
+        const top = Math.min(window.innerHeight - 130, rect.bottom + 6);
+        el.trackContextMenu.style.left = `${left}px`;
+        el.trackContextMenu.style.top = `${top}px`;
+    }
+
+    function closeContextMenu() {
+        el.trackContextMenu.classList.add('hidden');
+        state.contextTrackId = null;
     }
 
     function startTimer() {
@@ -477,7 +463,7 @@
         state.timerId = window.setInterval(() => {
             if (!state.isPlaying) return;
             const track = getCurrentTrack();
-            if (state.ytPlayer && track.youtubeId && typeof state.ytPlayer.getCurrentTime === 'function') {
+            if (state.ytReady && state.ytPlayer && track.youtubeId && typeof state.ytPlayer.getCurrentTime === 'function') {
                 const ytTime = Math.floor(state.ytPlayer.getCurrentTime() || 0);
                 state.currentTime = Math.min(ytTime, track.durationSec);
             } else if (track.audioUrl && !audioEl.paused) {
@@ -487,15 +473,8 @@
             }
 
             if (state.currentTime >= track.durationSec) {
-                if (state.repeat) {
-                    state.currentTime = 0;
-                    if (state.ytPlayer && track.youtubeId) {
-                        state.ytPlayer.seekTo(0, true);
-                    }
-                } else {
-                    playNext();
-                    return;
-                }
+                playNext();
+                return;
             }
 
             el.seekSlider.value = String(state.currentTime);
@@ -511,6 +490,27 @@
         }
     }
 
+    async function fallbackToItunesAudio(track) {
+        try {
+            const cleanTitle = track.title.split('|')[0].replace(/\(.*?\)/g, '').trim();
+            const results = await fetchItunesFallback(cleanTitle || track.title, track.language);
+            if (results.length > 0 && results[0].audioUrl) {
+                track.audioUrl = results[0].audioUrl;
+                track.durationSec = results[0].durationSec || 30;
+                audioEl.src = track.audioUrl;
+                audioEl.muted = state.isMuted;
+                audioEl.volume = state.isMuted ? 0 : state.volume / 100;
+                if (state.isPlaying) await audioEl.play();
+                renderTracks();
+                renderNowPlaying();
+                return true;
+            }
+        } catch {
+            // Ignore
+        }
+        return false;
+    }
+
     function selectTrack(trackId, autoPlay = true) {
         const isSame = state.currentTrackId === trackId;
         if (isSame && autoPlay) {
@@ -523,7 +523,6 @@
         state.isPlaying = autoPlay;
 
         const track = getCurrentTrack();
-        // Stop any previous HTML5 audio stream
         audioEl.pause();
         audioEl.removeAttribute('src');
 
@@ -540,6 +539,7 @@
             }
             if (track.audioUrl) {
                 audioEl.src = track.audioUrl;
+                audioEl.muted = state.isMuted;
                 audioEl.volume = state.isMuted ? 0 : state.volume / 100;
                 if (autoPlay) {
                     audioEl.play().catch(() => {});
@@ -555,10 +555,6 @@
 
         renderTracks();
         renderNowPlaying();
-        const cur = getCurrentTrack();
-        if (cur && cur.youtubeId && !state.ytPlayer && window.YT && window.YT.Player) {
-            initYouTubePlayer(cur.youtubeId, false);
-        }
     }
 
     function togglePlayPause() {
@@ -574,6 +570,7 @@
         } else if (track.audioUrl) {
             if (!audioEl.src || audioEl.src !== track.audioUrl) {
                 audioEl.src = track.audioUrl;
+                audioEl.muted = state.isMuted;
                 audioEl.volume = state.isMuted ? 0 : state.volume / 100;
             }
             if (state.isPlaying) audioEl.play().catch(() => {});
@@ -583,21 +580,11 @@
         else stopTimer();
         renderTracks();
         renderNowPlaying();
-        const cur = getCurrentTrack();
-        if (cur && cur.youtubeId && !state.ytPlayer && window.YT && window.YT.Player) {
-            initYouTubePlayer(cur.youtubeId, false);
-        }
     }
 
     function playNext() {
         const list = getFilteredTracks();
         const pool = list.length ? list : TRACKS;
-        if (state.shuffle && pool.length > 1) {
-            const choices = pool.filter((t) => t.id !== state.currentTrackId);
-            const pick = choices[Math.floor(Math.random() * choices.length)];
-            selectTrack(pick.id, true);
-            return;
-        }
         const idx = pool.findIndex((t) => t.id === state.currentTrackId);
         const next = pool[(idx + 1) % pool.length];
         selectTrack(next.id, true);
@@ -606,6 +593,12 @@
     function playPrev() {
         if (state.currentTime > 4) {
             state.currentTime = 0;
+            const track = getCurrentTrack();
+            if (state.ytReady && state.ytPlayer && track.youtubeId && typeof state.ytPlayer.seekTo === 'function') {
+                state.ytPlayer.seekTo(0, true);
+            } else if (track.audioUrl && Number.isFinite(audioEl.duration)) {
+                audioEl.currentTime = 0;
+            }
             renderNowPlaying();
             return;
         }
@@ -614,30 +607,6 @@
         const idx = pool.findIndex((t) => t.id === state.currentTrackId);
         const prev = pool[(idx - 1 + pool.length) % pool.length];
         selectTrack(prev.id, true);
-    }
-
-    function renderLibrary() {
-        ['playlists', 'artists', 'albums'].forEach((type) => {
-            const listEl = document.getElementById(`${type.slice(0, -1)}List`);
-            if (!listEl) return;
-            listEl.innerHTML = '';
-            LIBRARY_DATA[type].forEach((item) => {
-                const li = document.createElement('li');
-                li.innerHTML = `
-                    <button type="button" class="library-item-btn">
-                        <span class="lib-thumb" style="background: ${item.bg}">${item.name.charAt(0)}</span>
-                        <span class="lib-meta">
-                            <span class="lib-name">${item.name}</span>
-                            <span class="lib-sub">${item.sub}</span>
-                        </span>
-                    </button>
-                `;
-                li.querySelector('button').addEventListener('click', () => {
-                    setCategory(item.category);
-                });
-                listEl.appendChild(li);
-            });
-        });
     }
 
     async function fetchItunesFallback(term, langKey) {
@@ -709,7 +678,7 @@
                 }
             }
         } catch {
-            // Fall through to direct iTunes IN fetch when backend is offline
+            // Fall through to direct iTunes IN fetch
         }
 
         try {
@@ -720,7 +689,7 @@
                 mergeTracksFromApi(tracks);
             }
         } catch {
-            // Keep built-in fallback tracks if offline
+            // Keep built-in fallback tracks
         }
     }
 
@@ -757,51 +726,48 @@
         }
     }
 
-    function setCategory(category) {
-        state.activeCategory = category;
-        document.querySelectorAll('.cat-pill').forEach((btn) => {
-            const selected = btn.dataset.category === category;
-            btn.setAttribute('aria-selected', String(selected));
-            if (selected) {
-                btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }
-        });
-        renderHero();
-        renderTracks();
-        if (!state.searchQuery.trim()) {
-            loadFeed(category);
-        }
-    }
-
     function bindEvents() {
-        // Sidebar nav
+        // Sidebar top nav
         document.querySelectorAll('.sidebar-nav-item').forEach((btn) => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.sidebar-nav-item').forEach((b) => b.classList.remove('active'));
-                btn.classList.add('active');
-                state.activeView = btn.dataset.view;
-                if (state.activeView === 'search') {
+                const view = btn.dataset.view;
+                applyNavSnapshot({ view, libView: state.activeLibView, category: state.activeCategory }, true);
+                if (view === 'search') {
                     el.searchInput.focus();
                 }
-                renderTracks();
             });
         });
 
-        // Library tabs
-        const libTabs = Array.from(document.querySelectorAll('.lib-tab'));
-        const libPanels = Array.from(document.querySelectorAll('.library-panel'));
-        libTabs.forEach((tab) => {
-            tab.addEventListener('click', () => {
-                libTabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
-                libPanels.forEach((p) => {
-                    p.hidden = p.getAttribute('aria-labelledby') !== tab.id;
-                });
+        // Sidebar library nav
+        document.querySelectorAll('.lib-nav-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const libView = btn.dataset.libView;
+                applyNavSnapshot({ view: 'home', libView, category: state.activeCategory }, true);
             });
+        });
+
+        // History arrows
+        el.navBackBtn.addEventListener('click', () => {
+            if (state.historyIndex > 0) {
+                state.historyIndex -= 1;
+                applyNavSnapshot(state.historyStack[state.historyIndex], false);
+            }
+        });
+        el.navFwdBtn.addEventListener('click', () => {
+            if (state.historyIndex < state.historyStack.length - 1) {
+                state.historyIndex += 1;
+                applyNavSnapshot(state.historyStack[state.historyIndex], false);
+            }
         });
 
         // Category pills
         document.querySelectorAll('.cat-pill').forEach((btn) => {
-            btn.addEventListener('click', () => setCategory(btn.dataset.category));
+            btn.addEventListener('click', () => {
+                applyNavSnapshot(
+                    { view: state.activeView, libView: 'playlists', category: btn.dataset.category },
+                    true
+                );
+            });
         });
 
         // Search
@@ -814,30 +780,10 @@
             }, 380);
         });
 
-        // Hero actions
-        el.heroPlayBtn.addEventListener('click', () => {
-            const tracks = getFilteredTracks();
-            if (tracks.length) selectTrack(tracks[0].id, true);
-        });
-        el.heroQueueBtn.addEventListener('click', () => {
-            el.shell.classList.remove('np-collapsed');
-        });
-
         // Player buttons
         el.playPauseBtn.addEventListener('click', togglePlayPause);
         el.nextBtn.addEventListener('click', playNext);
         el.prevBtn.addEventListener('click', playPrev);
-
-        el.shuffleBtn.addEventListener('click', () => {
-            state.shuffle = !state.shuffle;
-            el.shuffleBtn.setAttribute('aria-pressed', String(state.shuffle));
-        });
-
-        el.repeatBtn.addEventListener('click', () => {
-            state.repeat = !state.repeat;
-            el.repeatBtn.setAttribute('aria-pressed', String(state.repeat));
-        });
-
         el.npLikeBtn.addEventListener('click', () => toggleLike(state.currentTrackId));
         el.barLikeBtn.addEventListener('click', () => toggleLike(state.currentTrackId));
 
@@ -850,7 +796,7 @@
             syncSliderVars(el.seekSlider);
             el.currentTimeLabel.textContent = formatTime(state.currentTime);
             const track = getCurrentTrack();
-            if (state.ytPlayer && track.youtubeId && typeof state.ytPlayer.seekTo === 'function') {
+            if (state.ytReady && state.ytPlayer && track.youtubeId && typeof state.ytPlayer.seekTo === 'function') {
                 state.ytPlayer.seekTo(state.currentTime, true);
             } else if (track.audioUrl && Number.isFinite(audioEl.duration)) {
                 audioEl.currentTime = state.currentTime;
@@ -883,39 +829,38 @@
             }
         });
 
-        audioEl.addEventListener('ended', () => {
-            if (state.repeat) {
-                audioEl.currentTime = 0;
-                audioEl.play().catch(() => {});
-            } else {
-                playNext();
+        audioEl.addEventListener('ended', playNext);
+
+        // Now Playing show/hide (hidden by default; opens on user click)
+        el.playerTrackTrigger.addEventListener('click', openNowPlaying);
+        el.openNowPlayingBtn.addEventListener('click', toggleNowPlaying);
+        el.closeNowPlayingBtn.addEventListener('click', closeNowPlaying);
+
+        // Context menu actions
+        el.trackContextMenu.querySelectorAll('button[data-action]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const tid = state.contextTrackId;
+                const action = btn.dataset.action;
+                closeContextMenu();
+                if (!tid) return;
+                if (action === 'play') {
+                    selectTrack(tid, true);
+                } else if (action === 'nowplaying') {
+                    selectTrack(tid, true);
+                    openNowPlaying();
+                } else if (action === 'like') {
+                    toggleLike(tid);
+                }
+            });
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!el.trackContextMenu.contains(e.target)) {
+                closeContextMenu();
             }
         });
-
-        // Now Playing collapse/expand
-        el.closeNowPlayingBtn.addEventListener('click', () => {
-            el.shell.classList.add('np-collapsed');
-            el.queueToggleBtn.classList.remove('active-soft');
-        });
-
-        const toggleNowPlaying = () => {
-            const collapsed = el.shell.classList.toggle('np-collapsed');
-            el.queueToggleBtn.classList.toggle('active-soft', !collapsed);
-        };
-        el.openNowPlayingBtn.addEventListener('click', toggleNowPlaying);
-        el.queueToggleBtn.addEventListener('click', toggleNowPlaying);
-        if (el.lyricsBtn) {
-            el.lyricsBtn.addEventListener('click', () => {
-                el.shell.classList.remove('np-collapsed');
-                el.queueToggleBtn.classList.add('active-soft');
-                el.lyricsBtn.classList.toggle('active-soft');
-            });
-        }
-
-        // 390px mobile preview toggle
-        el.viewportToggleBtn.addEventListener('click', () => {
-            const active = document.body.classList.toggle('mobile-preview');
-            el.viewportToggleBtn.setAttribute('aria-pressed', String(active));
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeContextMenu();
         });
 
         // New Playlist Dialog
@@ -932,15 +877,10 @@
             e.preventDefault();
             const name = el.playlistNameInput.value.trim();
             if (!name) return;
-            LIBRARY_DATA.playlists.unshift({
-                name,
-                sub: 'Playlist • 0 songs',
-                bg: 'linear-gradient(135deg, #6366f1, #ec4899)',
-                category: state.activeCategory,
-            });
+            PLAYLISTS.unshift({ name, category: state.activeCategory });
             el.playlistNameInput.value = '';
             el.newPlaylistDialog.close();
-            renderLibrary();
+            renderPlaylists();
         });
     }
 
@@ -950,7 +890,6 @@
         }
     }
 
-    // YouTube IFrame API initialization (passes a real videoId so embed loads immediately)
     function initYouTubePlayer(initialVideoId, autoPlay = false) {
         if (state.ytPlayer || !window.YT || !window.YT.Player) return;
         const vid = initialVideoId || (getCurrentTrack() && getCurrentTrack().youtubeId);
@@ -976,11 +915,8 @@
                     state.ytPlayer.setVolume(state.volume);
                     const track = getCurrentTrack();
                     if (track && track.youtubeId && track.youtubeId !== vid) {
-                        if (state.isPlaying) {
-                            state.ytPlayer.loadVideoById(track.youtubeId);
-                        } else {
-                            state.ytPlayer.cueVideoById(track.youtubeId);
-                        }
+                        if (state.isPlaying) state.ytPlayer.loadVideoById(track.youtubeId);
+                        else state.ytPlayer.cueVideoById(track.youtubeId);
                     } else if (state.isPlaying && typeof state.ytPlayer.playVideo === 'function') {
                         state.ytPlayer.playVideo();
                     }
@@ -1009,22 +945,16 @@
                         renderTracks();
                         renderNowPlaying();
                     } else if (event.data === window.YT.PlayerState.ENDED) {
-                        if (state.repeat) {
-                            state.ytPlayer.seekTo(0, true);
-                            state.ytPlayer.playVideo();
-                        } else {
-                            playNext();
-                        }
+                        playNext();
                     }
                 },
                 onError: async () => {
                     const track = getCurrentTrack();
                     if (!track || !track.youtubeId) return;
-                    const vid = track.youtubeId;
+                    const vidErr = track.youtubeId;
                     track.youtubeId = '';
 
-                    // Try backend stream proxy first, then iTunes IN audio fallback so sound always plays
-                    const streamUrl = `${API_BASE}/api/music/stream?video_id=${encodeURIComponent(vid)}`;
+                    const streamUrl = `${API_BASE}/api/music/stream?video_id=${encodeURIComponent(vidErr)}`;
                     try {
                         const headResp = await fetch(streamUrl, { method: 'HEAD' });
                         if (headResp.ok) {
@@ -1040,28 +970,13 @@
                         // Fall through to iTunes audio fallback
                     }
 
-                    try {
-                        const cleanTitle = track.title.split('|')[0].replace(/\(.*?\)/g, '').trim();
-                        const results = await fetchItunesFallback(cleanTitle || track.title, track.language);
-                        if (results.length > 0 && results[0].audioUrl) {
-                            track.audioUrl = results[0].audioUrl;
-                            track.durationSec = results[0].durationSec || 30;
-                            audioEl.src = track.audioUrl;
-                            audioEl.muted = state.isMuted;
-                            audioEl.volume = state.isMuted ? 0 : state.volume / 100;
-                            if (state.isPlaying) await audioEl.play();
-                            renderTracks();
-                            renderNowPlaying();
-                            return;
-                        }
-                    } catch {
-                        // Ignore
+                    const ok = await fallbackToItunesAudio(track);
+                    if (!ok) {
+                        state.isPlaying = false;
+                        stopTimer();
+                        renderTracks();
+                        renderNowPlaying();
                     }
-
-                    state.isPlaying = false;
-                    stopTimer();
-                    renderTracks();
-                    renderNowPlaying();
                 },
             },
         });
@@ -1112,26 +1027,23 @@
                 const midY = height / 2;
                 const splitX = pad + usableW * progress;
 
-                // Smoothly interpolate amplitude: lively when playing, calm flat when paused
                 const targetAmp = state.isPlaying && !reducedMotion.matches
-                    ? Math.min(4.2, Math.max(2.2, (bpm / 120) * 3.2))
-                    : 0.6;
+                    ? Math.min(4.0, Math.max(2.0, (bpm / 120) * 3.0))
+                    : 0.5;
                 waveAmp += (targetAmp - waveAmp) * 0.12;
 
                 if (state.isPlaying && !reducedMotion.matches) {
                     wavePhase += (bpm / 60) * 0.055;
                 }
 
-                // 1. Unplayed track (clean flat line)
                 ctx.beginPath();
                 ctx.moveTo(splitX, midY);
                 ctx.lineTo(pad + usableW, midY);
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
                 ctx.lineWidth = 3;
                 ctx.lineCap = 'round';
                 ctx.stroke();
 
-                // 2. Played wavy portion (BPM-scaled frequency)
                 if (splitX > pad) {
                     const freq = 0.055 + (bpm / 140) * 0.035;
                     const grad = ctx.createLinearGradient(pad, 0, pad + usableW, 0);
@@ -1153,9 +1065,8 @@
                     ctx.stroke();
                 }
 
-                // 3. Thumb dot
                 ctx.beginPath();
-                ctx.arc(splitX, midY, 5.5, 0, Math.PI * 2);
+                ctx.arc(splitX, midY, 5, 0, Math.PI * 2);
                 ctx.fillStyle = '#ffffff';
                 ctx.shadowColor = 'rgba(236, 72, 153, 0.65)';
                 ctx.shadowBlur = 8;
@@ -1168,8 +1079,8 @@
 
     // Init
     bindEvents();
-    renderLibrary();
-    renderHero();
+    updateHistoryButtons();
+    renderPlaylists();
     renderTracks();
     renderNowPlaying();
     loadFeed('all');
