@@ -155,6 +155,48 @@ def _fetch_youtube_search(api_key: str, query: str, lang_key: str, max_results: 
     return tracks
 
 
+def _fetch_ytdlp_search(query: str, lang_key: str, max_results: int = 12) -> List[Dict[str, Any]]:
+    """Zero-key full-track YouTube discovery via yt-dlp (returns playable YouTube videoIds)."""
+    import yt_dlp
+
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "extract_flat": True,
+        "skip_download": True,
+        "noplaylist": True,
+    }
+    _, lang_label, gradient = LANGUAGE_SEARCH_TERMS.get(lang_key, LANGUAGE_SEARCH_TERMS["all"])
+    tracks: List[Dict[str, Any]] = []
+
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(f"ytsearch{max_results}:{query}", download=False)
+        for entry in (info or {}).get("entries") or []:
+            vid = entry.get("id")
+            if not vid:
+                continue
+            dur = int(entry.get("duration") or 210)
+            thumbs = entry.get("thumbnails") or []
+            artwork = thumbs[-1].get("url") if thumbs else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+            tracks.append({
+                "id": f"yt-{vid}",
+                "title": entry.get("title") or "Untitled Track",
+                "artist": entry.get("uploader") or entry.get("channel") or "YouTube Music",
+                "language": lang_key,
+                "langLabel": lang_label,
+                "tag": f"{lang_label} • Full Track",
+                "bpm": "116 BPM",
+                "durationSec": max(30, dur),
+                "gradient": gradient,
+                "artworkUrl": artwork,
+                "youtubeId": vid,
+                "audioUrl": "",
+                "trending": lang_key in ("all", "trending", "tamil", "hindi"),
+                "source": "ytdlp_full",
+            })
+    return tracks
+
+
 def _fetch_itunes_tracks(query: str, lang_key: str, limit: int = 15) -> List[Dict[str, Any]]:
     resp = requests.get(
         "https://itunes.apple.com/search",
@@ -231,7 +273,16 @@ async def get_music_feed(
                 _set_cached(cache_key, payload)
                 return {"cached": False, **payload}
         except Exception as exc:
-            logger.warning("YouTube API feed failed (%s), falling back to iTunes IN: %s", lang_key, exc)
+            logger.warning("YouTube API feed failed (%s), falling back: %s", lang_key, exc)
+
+    try:
+        tracks = _fetch_ytdlp_search(f"{query_term} official audio song", lang_key, max_results=12)
+        if tracks:
+            payload = {"provider": "ytdlp_full", "lang": lang_key, "tracks": tracks}
+            _set_cached(cache_key, payload)
+            return {"cached": False, **payload}
+    except Exception as exc:
+        logger.warning("yt-dlp feed failed (%s), falling back to iTunes IN: %s", lang_key, exc)
 
     try:
         if lang_key == "all":
@@ -273,7 +324,16 @@ async def search_music(
                 _set_cached(cache_key, payload)
                 return {"cached": False, **payload}
         except Exception as exc:
-            logger.warning("YouTube API search failed, falling back to iTunes IN: %s", exc)
+            logger.warning("YouTube API search failed, falling back: %s", exc)
+
+    try:
+        tracks = _fetch_ytdlp_search(f"{clean_q} song", lang_key, max_results=12)
+        if tracks:
+            payload = {"provider": "ytdlp_full", "query": clean_q, "tracks": tracks}
+            _set_cached(cache_key, payload)
+            return {"cached": False, **payload}
+    except Exception as exc:
+        logger.warning("yt-dlp search failed, falling back to iTunes IN: %s", exc)
 
     try:
         tracks = _fetch_itunes_tracks(clean_q, lang_key, limit=15)
