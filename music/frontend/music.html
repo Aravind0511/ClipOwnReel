@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/music.css?v=20261211-10">
+    <link rel="stylesheet" href="static/css/music.css?v=20261211-11">
 </head>
 <body class="music-body">
     <!-- Ambient Background Glow -->
@@ -52,10 +52,10 @@
 
             <div class="sidebar-library">
                 <div class="library-header">
-                    <div class="library-title-wrap">
+                    <button type="button" id="openLibraryViewBtn" class="library-title-wrap" title="Open Library">
                         <i data-lucide="library" class="lib-ico"></i>
                         <span>Library</span>
-                    </div>
+                    </button>
                     <button type="button" id="newPlaylistBtn" class="btn-new-playlist" title="Create New Playlist" aria-label="Create New Playlist">
                         <i data-lucide="plus"></i>
                     </button>
@@ -114,6 +114,9 @@
                 </div>
 
                 <div class="topbar-right">
+                    <button type="button" id="mobileLibraryBtn" class="circle-icon-btn mobile-only-btn" title="Library" aria-label="Open Library">
+                        <i data-lucide="library"></i>
+                    </button>
                     <button type="button" id="mobileSearchBtn" class="circle-icon-btn mobile-only-btn" title="Search" aria-label="Open Search">
                         <i data-lucide="search"></i>
                     </button>
@@ -154,6 +157,45 @@
                             <h2 id="searchRecHeading">Recommended for You</h2>
                         </div>
                         <div id="searchRecChips" class="search-chips-wrap"></div>
+                    </div>
+                </section>
+
+                <!-- Dedicated Library UI (Playlists, Liked Songs, Songs, Artists, Albums + Playlist Drag/Move) -->
+                <section id="libraryViewPanel" class="library-view-panel hidden" aria-label="Your Library">
+                    <div class="lib-view-topbar">
+                        <div class="lib-view-tabs" role="tablist" aria-label="Library Sections">
+                            <button type="button" role="tab" class="lib-view-tab active" data-lib-tab="playlists">Playlists</button>
+                            <button type="button" role="tab" class="lib-view-tab" data-lib-tab="liked">Liked Songs</button>
+                            <button type="button" role="tab" class="lib-view-tab" data-lib-tab="songs">Songs</button>
+                            <button type="button" role="tab" class="lib-view-tab" data-lib-tab="artists">Artists</button>
+                            <button type="button" role="tab" class="lib-view-tab" data-lib-tab="albums">Albums</button>
+                        </div>
+                        <button type="button" id="libNewPlaylistBtn" class="btn-lib-new">
+                            <i data-lucide="plus"></i>
+                            <span>New Playlist</span>
+                        </button>
+                    </div>
+
+                    <!-- Playlists Grid -->
+                    <div id="libPlaylistsGrid" class="lib-playlists-grid"></div>
+
+                    <!-- Playlist Detail View (Drag & Move Reorder) -->
+                    <div id="playlistDetailView" class="playlist-detail-view hidden">
+                        <div class="playlist-detail-head">
+                            <button type="button" id="backToLibBtn" class="btn-back-lib">
+                                <i data-lucide="arrow-left"></i>
+                                <span>Back</span>
+                            </button>
+                            <div class="playlist-detail-meta">
+                                <h2 id="playlistDetailTitle">Playlist</h2>
+                                <span id="playlistDetailCount" class="section-meta">0 songs • Drag or use ↑↓ to reorder</span>
+                            </div>
+                            <button type="button" id="playPlaylistAllBtn" class="btn-lib-play">
+                                <i data-lucide="play"></i>
+                                <span>Play All</span>
+                            </button>
+                        </div>
+                        <ul id="playlistTrackList" class="playlist-track-list"></ul>
                     </div>
                 </section>
 
@@ -298,6 +340,10 @@
             <i data-lucide="heart"></i>
             <span>Toggle Like</span>
         </button>
+        <button type="button" role="menuitem" data-action="addplaylist">
+            <i data-lucide="list-plus"></i>
+            <span>Add to Playlist</span>
+        </button>
     </div>
 
     <!-- New Playlist Dialog -->
@@ -315,6 +361,6 @@
     </dialog>
 
     <script src="https://www.youtube.com/iframe_api" async></script>
-    <script src="static/js/music.js?v=20261211-10"></script>
+    <script src="static/js/music.js?v=20261211-11"></script>
 </body>
 </html>

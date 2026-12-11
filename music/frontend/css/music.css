@@ -1487,6 +1487,226 @@ a:focus-visible {
     background: rgba(244, 63, 94, 0.18);
 }
 
+/* Dedicated Library UI & Playlist Detail (Drag & Move) */
+.library-view-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.lib-view-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.lib-view-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+}
+
+.lib-view-tab {
+    padding: 6px 14px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.lib-view-tab.active {
+    background: #ffffff;
+    color: #090a11;
+    border-color: #ffffff;
+}
+
+.btn-lib-new,
+.btn-lib-play,
+.btn-back-lib {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.btn-lib-play {
+    background: var(--play-gradient);
+    border: 0;
+}
+
+.btn-lib-new svg,
+.btn-lib-play svg,
+.btn-back-lib svg {
+    width: 14px;
+    height: 14px;
+}
+
+.lib-playlists-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 12px;
+}
+
+.lib-playlist-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--border-subtle);
+    text-align: left;
+    transition: background 0.16s, border-color 0.16s;
+}
+
+.lib-playlist-card:hover {
+    background: var(--bg-elevated-hover);
+    border-color: var(--border-bright);
+}
+
+.lib-card-art {
+    aspect-ratio: 16 / 10;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+}
+
+.lib-card-art svg {
+    width: 24px;
+    height: 24px;
+}
+
+.lib-card-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.lib-card-sub {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+}
+
+.playlist-detail-view {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.playlist-detail-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--border-subtle);
+}
+
+.playlist-detail-meta {
+    flex: 1;
+    min-width: 140px;
+}
+
+.playlist-detail-meta h2 {
+    font-family: var(--font-heading);
+    font-size: 1.05rem;
+}
+
+.playlist-track-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pl-track-item {
+    display: grid;
+    grid-template-columns: 24px 38px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-subtle);
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.pl-track-item.dragging {
+    opacity: 0.45;
+    border-color: #ec4899;
+}
+
+.pl-drag-handle {
+    cursor: grab;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pl-drag-handle svg {
+    width: 15px;
+    height: 15px;
+}
+
+.pl-track-thumb {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+}
+
+.pl-track-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.pl-action-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pl-action-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.pl-action-btn:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.pl-action-btn svg {
+    width: 13px;
+    height: 13px;
+}
+
 /* Responsive */
 @media (max-width: 780px) {
     .mobile-only-btn {

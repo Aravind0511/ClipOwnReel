@@ -88,11 +88,33 @@
         },
     ];
 
-    const PLAYLISTS = [
-        { name: 'Tamil Latest 2026', category: 'tamil' },
-        { name: 'Hindi Night Drive', category: 'hindi' },
-        { name: 'Telugu & Mollywood', category: 'telugu' },
+    const PLAYLISTS_STORAGE_KEY = 'clipown_music_playlists';
+    const DEFAULT_PLAYLISTS = [
+        { id: 'pl-tamil', name: 'Tamil Latest 2026', category: 'tamil', gradient: 'linear-gradient(135deg, #db2777, #8b5cf6)', tracks: [FALLBACK_TRACKS[1]] },
+        { id: 'pl-hindi', name: 'Hindi Night Drive', category: 'hindi', gradient: 'linear-gradient(135deg, #f97316, #ec4899)', tracks: [FALLBACK_TRACKS[2]] },
+        { id: 'pl-telugu', name: 'Telugu & Mollywood', category: 'telugu', gradient: 'linear-gradient(135deg, #10b981, #3b82f6)', tracks: [FALLBACK_TRACKS[3]] },
     ];
+
+    function loadPlaylists() {
+        try {
+            const raw = localStorage.getItem(PLAYLISTS_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        } catch {
+            // Ignore
+        }
+        return DEFAULT_PLAYLISTS.map((p) => ({ ...p, tracks: [...p.tracks] }));
+    }
+
+    function savePlaylists() {
+        try {
+            localStorage.setItem(PLAYLISTS_STORAGE_KEY, JSON.stringify(PLAYLISTS));
+        } catch {
+            // Ignore
+        }
+    }
+
+    let PLAYLISTS = loadPlaylists();
 
     let TRACKS = [...FALLBACK_TRACKS];
     const audioEl = new Audio();
@@ -115,6 +137,8 @@
         provider: 'loading',
         searchDebounceId: null,
         contextTrackId: null,
+        activePlaylistId: null,
+        dragTrackIndex: null,
         historyStack: [{ view: 'home', libView: 'playlists', category: 'all' }],
         historyIndex: 0,
     };
@@ -144,6 +168,17 @@
         searchRecHeading: document.getElementById('searchRecHeading'),
         clearSearchHistoryBtn: document.getElementById('clearSearchHistoryBtn'),
         mobileSearchBtn: document.getElementById('mobileSearchBtn'),
+        mobileLibraryBtn: document.getElementById('mobileLibraryBtn'),
+        openLibraryViewBtn: document.getElementById('openLibraryViewBtn'),
+        libraryViewPanel: document.getElementById('libraryViewPanel'),
+        libPlaylistsGrid: document.getElementById('libPlaylistsGrid'),
+        playlistDetailView: document.getElementById('playlistDetailView'),
+        playlistDetailTitle: document.getElementById('playlistDetailTitle'),
+        playlistDetailCount: document.getElementById('playlistDetailCount'),
+        playlistTrackList: document.getElementById('playlistTrackList'),
+        backToLibBtn: document.getElementById('backToLibBtn'),
+        playPlaylistAllBtn: document.getElementById('playPlaylistAllBtn'),
+        libNewPlaylistBtn: document.getElementById('libNewPlaylistBtn'),
         trackList: document.getElementById('trackList'),
         playlistList: document.getElementById('playlistList'),
         upNextList: document.getElementById('upNextList'),
@@ -265,8 +300,9 @@
         if (recordHistory) pushHistory(snap);
         updateHistoryButtons();
         renderSearchView();
+        renderLibraryView();
         renderTracks();
-        if (!state.searchQuery.trim()) {
+        if (!state.searchQuery.trim() && state.activeView !== 'library') {
             loadFeed(state.activeCategory);
         }
     }
@@ -394,11 +430,170 @@
             btn.className = 'nested-playlist-btn';
             btn.textContent = pl.name;
             btn.addEventListener('click', () => {
-                applyNavSnapshot({ view: 'home', libView: 'playlists', category: pl.category }, true);
+                state.activePlaylistId = pl.id;
+                applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
             });
             li.appendChild(btn);
             el.playlistList.appendChild(li);
         });
+    }
+
+    function movePlaylistTrack(playlistId, fromIdx, toIdx) {
+        const pl = PLAYLISTS.find((p) => p.id === playlistId);
+        if (!pl || fromIdx === toIdx || toIdx < 0 || toIdx >= pl.tracks.length) return;
+        const [moved] = pl.tracks.splice(fromIdx, 1);
+        pl.tracks.splice(toIdx, 0, moved);
+        savePlaylists();
+        renderPlaylistDetail(pl);
+    }
+
+    function removePlaylistTrack(playlistId, idx) {
+        const pl = PLAYLISTS.find((p) => p.id === playlistId);
+        if (!pl) return;
+        pl.tracks.splice(idx, 1);
+        savePlaylists();
+        renderPlaylistDetail(pl);
+    }
+
+    function addTrackToPlaylist(trackId) {
+        const track = TRACKS.find((t) => t.id === trackId);
+        if (!track || PLAYLISTS.length === 0) return;
+        const target = PLAYLISTS.find((p) => p.id === state.activePlaylistId) || PLAYLISTS[0];
+        if (!target.tracks.some((t) => t.id === track.id)) {
+            target.tracks.push({ ...track });
+            savePlaylists();
+        }
+        state.activePlaylistId = target.id;
+        applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
+    }
+
+    function renderPlaylistDetail(pl) {
+        el.libPlaylistsGrid.classList.add('hidden');
+        el.playlistDetailView.classList.remove('hidden');
+        el.playlistDetailTitle.textContent = pl.name;
+        el.playlistDetailCount.textContent = `${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'} • Drag or use ↑↓ to reorder`;
+        el.playlistTrackList.innerHTML = '';
+
+        if (pl.tracks.length === 0) {
+            const empty = document.createElement('li');
+            empty.className = 'pl-track-item';
+            empty.style.gridTemplateColumns = '1fr';
+            empty.style.textAlign = 'center';
+            empty.textContent = 'No songs yet. Use "..." → Add to Playlist on any song.';
+            el.playlistTrackList.appendChild(empty);
+            return;
+        }
+
+        pl.tracks.forEach((track, idx) => {
+            const li = document.createElement('li');
+            li.className = 'pl-track-item';
+            li.draggable = true;
+            li.dataset.index = String(idx);
+
+            const thumbStyle = track.artworkUrl
+                ? `background: url('${track.artworkUrl}') center / cover no-repeat, ${track.gradient}`
+                : `background: ${track.gradient}`;
+
+            li.innerHTML = `
+                <span class="pl-drag-handle" title="Drag to reorder" aria-label="Drag ${track.title}">
+                    <i data-lucide="grip-vertical"></i>
+                </span>
+                <div class="pl-track-thumb" style="${thumbStyle}">
+                    ${track.artworkUrl ? '' : '<i data-lucide="music"></i>'}
+                </div>
+                <div class="track-info">
+                    <div class="track-name">${track.title}</div>
+                    <div class="track-artist">${track.artist}</div>
+                </div>
+                <div class="pl-track-actions">
+                    <button type="button" class="pl-action-btn pl-play-btn" title="Play" aria-label="Play ${track.title}">
+                        <i data-lucide="play"></i>
+                    </button>
+                    <button type="button" class="pl-action-btn pl-up-btn" title="Move Up" aria-label="Move ${track.title} up" ${idx === 0 ? 'disabled' : ''}>
+                        <i data-lucide="arrow-up"></i>
+                    </button>
+                    <button type="button" class="pl-action-btn pl-down-btn" title="Move Down" aria-label="Move ${track.title} down" ${idx === pl.tracks.length - 1 ? 'disabled' : ''}>
+                        <i data-lucide="arrow-down"></i>
+                    </button>
+                    <button type="button" class="pl-action-btn pl-del-btn" title="Remove" aria-label="Remove ${track.title}">
+                        <i data-lucide="x"></i>
+                    </button>
+                </div>
+            `;
+
+            li.querySelector('.pl-play-btn').addEventListener('click', () => {
+                if (!TRACKS.some((t) => t.id === track.id)) TRACKS.unshift(track);
+                selectTrack(track.id, true);
+            });
+            li.querySelector('.pl-up-btn').addEventListener('click', () => movePlaylistTrack(pl.id, idx, idx - 1));
+            li.querySelector('.pl-down-btn').addEventListener('click', () => movePlaylistTrack(pl.id, idx, idx + 1));
+            li.querySelector('.pl-del-btn').addEventListener('click', () => removePlaylistTrack(pl.id, idx));
+
+            // Drag & Drop
+            li.addEventListener('dragstart', (e) => {
+                state.dragTrackIndex = idx;
+                li.classList.add('dragging');
+                if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+            });
+            li.addEventListener('dragend', () => {
+                li.classList.remove('dragging');
+                state.dragTrackIndex = null;
+            });
+            li.addEventListener('dragover', (e) => {
+                e.preventDefault();
+            });
+            li.addEventListener('drop', (e) => {
+                e.preventDefault();
+                if (state.dragTrackIndex !== null && state.dragTrackIndex !== idx) {
+                    movePlaylistTrack(pl.id, state.dragTrackIndex, idx);
+                }
+            });
+
+            el.playlistTrackList.appendChild(li);
+        });
+        refreshIcons();
+    }
+
+    function renderLibraryView() {
+        if (!el.libraryViewPanel) return;
+        const isLib = state.activeView === 'library';
+        el.libraryViewPanel.classList.toggle('hidden', !isLib);
+        if (!isLib) return;
+
+        document.querySelectorAll('.lib-view-tab').forEach((tab) => {
+            tab.classList.toggle('active', tab.dataset.libTab === state.activeLibView);
+        });
+
+        const activePl = PLAYLISTS.find((p) => p.id === state.activePlaylistId);
+        if (state.activeLibView === 'playlists' && activePl) {
+            renderPlaylistDetail(activePl);
+            return;
+        }
+
+        el.playlistDetailView.classList.add('hidden');
+        el.libPlaylistsGrid.classList.toggle('hidden', state.activeLibView !== 'playlists');
+
+        if (state.activeLibView === 'playlists') {
+            el.libPlaylistsGrid.innerHTML = '';
+            PLAYLISTS.forEach((pl) => {
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'lib-playlist-card';
+                card.innerHTML = `
+                    <div class="lib-card-art" style="background: ${pl.gradient}">
+                        <i data-lucide="list-music"></i>
+                    </div>
+                    <div class="lib-card-title">${pl.name}</div>
+                    <div class="lib-card-sub">${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'}</div>
+                `;
+                card.addEventListener('click', () => {
+                    state.activePlaylistId = pl.id;
+                    renderPlaylistDetail(pl);
+                });
+                el.libPlaylistsGrid.appendChild(card);
+            });
+            refreshIcons();
+        }
     }
 
     function renderTracks() {
@@ -856,13 +1051,50 @@
             });
         });
 
-        // Sidebar library nav
+        // Sidebar library nav & Library button
+        if (el.openLibraryViewBtn) {
+            el.openLibraryViewBtn.addEventListener('click', () => {
+                state.activePlaylistId = null;
+                applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
+            });
+        }
+        if (el.mobileLibraryBtn) {
+            el.mobileLibraryBtn.addEventListener('click', () => {
+                state.activePlaylistId = null;
+                applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
+            });
+        }
         document.querySelectorAll('.lib-nav-item').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const libView = btn.dataset.libView;
-                applyNavSnapshot({ view: 'home', libView, category: state.activeCategory }, true);
+                state.activePlaylistId = null;
+                applyNavSnapshot({ view: 'library', libView, category: state.activeCategory }, true);
             });
         });
+        document.querySelectorAll('.lib-view-tab').forEach((tab) => {
+            tab.addEventListener('click', () => {
+                state.activePlaylistId = null;
+                applyNavSnapshot({ view: 'library', libView: tab.dataset.libTab, category: state.activeCategory }, true);
+            });
+        });
+        if (el.backToLibBtn) {
+            el.backToLibBtn.addEventListener('click', () => {
+                state.activePlaylistId = null;
+                renderLibraryView();
+            });
+        }
+        if (el.playPlaylistAllBtn) {
+            el.playPlaylistAllBtn.addEventListener('click', () => {
+                const pl = PLAYLISTS.find((p) => p.id === state.activePlaylistId);
+                if (pl && pl.tracks.length > 0) {
+                    if (!TRACKS.some((t) => t.id === pl.tracks[0].id)) TRACKS.unshift(pl.tracks[0]);
+                    selectTrack(pl.tracks[0].id, true);
+                }
+            });
+        }
+        if (el.libNewPlaylistBtn) {
+            el.libNewPlaylistBtn.addEventListener('click', () => el.newPlaylistBtn.click());
+        }
 
         // History arrows
         el.navBackBtn.addEventListener('click', () => {
@@ -998,6 +1230,8 @@
                     openNowPlaying();
                 } else if (action === 'like') {
                     toggleLike(tid);
+                } else if (action === 'addplaylist') {
+                    addTrackToPlaylist(tid);
                 }
             });
         });
@@ -1025,10 +1259,18 @@
             e.preventDefault();
             const name = el.playlistNameInput.value.trim();
             if (!name) return;
-            PLAYLISTS.unshift({ name, category: state.activeCategory });
+            PLAYLISTS.unshift({
+                id: `pl-${Date.now()}`,
+                name,
+                category: state.activeCategory,
+                gradient: 'linear-gradient(135deg, #6366f1, #ec4899)',
+                tracks: [],
+            });
+            savePlaylists();
             el.playlistNameInput.value = '';
             el.newPlaylistDialog.close();
             renderPlaylists();
+            renderLibraryView();
         });
     }
 
