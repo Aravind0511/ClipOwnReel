@@ -581,16 +581,57 @@
         renderPlaylistDetail(pl);
     }
 
+    function openAddToPlaylistPicker(trackId) {
+        const track = TRACKS.find((t) => t.id === trackId) || getCurrentTrack();
+        const dlg = document.getElementById('addToPlaylistDialog');
+        const listEl = document.getElementById('addToPlPickerList');
+        const songLabel = document.getElementById('addToPlSongLabel');
+        if (!track || !dlg || !listEl) return;
+
+        if (songLabel) songLabel.textContent = `Save "${track.title.split('|')[0].trim()}" to:`;
+        listEl.innerHTML = '';
+
+        PLAYLISTS.forEach((pl) => {
+            const li = document.createElement('li');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'add-pl-picker-item';
+            const cover = getPlaylistCover(pl);
+            const art = cover ? `url('${cover}') center / cover no-repeat` : pl.gradient;
+            btn.innerHTML = `
+                <span class="add-pl-picker-art" style="background: ${art}">
+                    ${cover ? '' : '<i data-lucide="list-music"></i>'}
+                </span>
+                <span class="add-pl-picker-meta">
+                    <span class="add-pl-picker-name">${pl.name}</span>
+                    <span class="add-pl-picker-sub">${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'}</span>
+                </span>
+            `;
+            btn.addEventListener('click', () => {
+                if (!pl.tracks.some((t) => t.id === track.id)) {
+                    pl.tracks.push({ ...track });
+                    savePlaylists();
+                    renderPlaylists();
+                    renderHomeDashboard();
+                }
+                dlg.close();
+                if (el.barAddPlaylistBtn) {
+                    el.barAddPlaylistBtn.classList.remove('added');
+                    void el.barAddPlaylistBtn.offsetWidth;
+                    el.barAddPlaylistBtn.classList.add('added');
+                }
+                showToast(`Saved to "${pl.name}"`);
+            });
+            li.appendChild(btn);
+            listEl.appendChild(li);
+        });
+
+        refreshIcons();
+        dlg.showModal();
+    }
+
     function addTrackToPlaylist(trackId) {
-        const track = TRACKS.find((t) => t.id === trackId);
-        if (!track || PLAYLISTS.length === 0) return;
-        const target = PLAYLISTS.find((p) => p.id === state.activePlaylistId) || PLAYLISTS[0];
-        if (!target.tracks.some((t) => t.id === track.id)) {
-            target.tracks.push({ ...track });
-            savePlaylists();
-        }
-        state.activePlaylistId = target.id;
-        applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
+        openAddToPlaylistPicker(trackId);
     }
 
     function renderPlaylistDetail(pl) {
@@ -1739,19 +1780,37 @@
         el.barLikeBtn.addEventListener('click', (e) => toggleLike(state.currentTrackId, e.currentTarget));
         if (el.barAddPlaylistBtn) {
             el.barAddPlaylistBtn.addEventListener('click', () => {
-                const track = getCurrentTrack();
-                if (!track || PLAYLISTS.length === 0) return;
-                const target = PLAYLISTS.find((p) => p.id === state.activePlaylistId) || PLAYLISTS[0];
-                if (!target.tracks.some((t) => t.id === track.id)) {
-                    target.tracks.push({ ...track });
-                    savePlaylists();
-                    renderPlaylists();
-                    renderHomeDashboard();
+                openAddToPlaylistPicker(state.currentTrackId);
+            });
+        }
+
+        const closeAddToPlBtn = document.getElementById('closeAddToPlBtn');
+        const addToPlDialog = document.getElementById('addToPlaylistDialog');
+        const addToPlNewBtn = document.getElementById('addToPlNewBtn');
+        if (closeAddToPlBtn && addToPlDialog) {
+            closeAddToPlBtn.addEventListener('click', () => addToPlDialog.close());
+        }
+        if (addToPlNewBtn && addToPlDialog) {
+            addToPlNewBtn.addEventListener('click', () => {
+                addToPlDialog.close();
+                if (el.newPlaylistBtn) el.newPlaylistBtn.click();
+            });
+        }
+
+        const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+        if (mobileMenuBtn) {
+            mobileMenuBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                el.shell.classList.toggle('mobile-sidebar-open');
+            });
+            document.addEventListener('click', (e) => {
+                if (
+                    el.shell.classList.contains('mobile-sidebar-open') &&
+                    !e.target.closest('.music-sidebar') &&
+                    !mobileMenuBtn.contains(e.target)
+                ) {
+                    el.shell.classList.remove('mobile-sidebar-open');
                 }
-                el.barAddPlaylistBtn.classList.remove('added');
-                void el.barAddPlaylistBtn.offsetWidth;
-                el.barAddPlaylistBtn.classList.add('added');
-                showToast(`Added "${track.title.split('|')[0].trim()}" to "${target.name}"`);
             });
         }
 

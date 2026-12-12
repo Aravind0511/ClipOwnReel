@@ -2390,6 +2390,63 @@ a:focus-visible {
     display: none;
 }
 
+/* Add-to-Playlist Picker List */
+.add-pl-picker-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.add-pl-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border-subtle);
+    text-align: left;
+    transition: background 0.16s, border-color 0.16s;
+}
+
+.add-pl-picker-item:hover {
+    background: rgba(168, 85, 247, 0.18);
+    border-color: rgba(236, 72, 153, 0.55);
+}
+
+.add-pl-picker-art {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #ffffff;
+}
+
+.add-pl-picker-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.add-pl-picker-name {
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.add-pl-picker-sub {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
 /* Responsive */
 @media (max-width: 780px) {
     .mobile-only-btn {
@@ -2423,7 +2480,19 @@ a:focus-visible {
     }
 
     .music-sidebar {
-        display: none;
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        bottom: 8px;
+        width: 264px;
+        z-index: 60;
+        transform: translateX(-110%);
+        transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: 16px 0 44px rgba(0, 0, 0, 0.75);
+    }
+
+    .music-shell.mobile-sidebar-open .music-sidebar {
+        transform: translateX(0);
     }
 
     .music-main {
