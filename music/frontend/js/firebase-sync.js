@@ -7,10 +7,10 @@
 
     // Replace with your Firebase Web App config from Google Cloud / Firebase Console
     const DEFAULT_FIREBASE_CONFIG = {
-        apiKey: '',
-        authDomain: '',
-        projectId: '',
-        appId: '',
+        apiKey: 'AIzaSyC9pgeM_2EB1F4eosdyDiFZL2Szf3Q4Oso',
+        authDomain: 'clipown.firebaseapp.com',
+        projectId: 'clipown',
+        appId: '1:687803673013:web:30133f1c2ecc084fd1d1fc',
     };
 
     const runtimeCfg = (window.__CLIPOWN_CONFIG__ && window.__CLIPOWN_CONFIG__.FIREBASE) || {};

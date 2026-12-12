@@ -2237,6 +2237,14 @@ a:focus-visible {
     gap: 10px;
 }
 
+.auth-form input:-webkit-autofill,
+.auth-form input:-webkit-autofill:hover,
+.auth-form input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f8fafc;
+    -webkit-box-shadow: 0 0 0 1000px #1b1f33 inset;
+    transition: background-color 5000s ease-in-out 0s;
+}
+
 .auth-error {
     font-size: 0.78rem;
     color: #fda4af;
