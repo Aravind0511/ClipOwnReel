@@ -155,12 +155,22 @@
     const audioEl = new Audio();
     audioEl.preload = 'metadata';
 
+    const VOLUME_STORAGE_KEY = 'clipown_music_volume';
+    const savedVolume = (() => {
+        try {
+            const v = Number(localStorage.getItem(VOLUME_STORAGE_KEY));
+            return Number.isFinite(v) && v >= 0 && v <= 100 ? v : 35;
+        } catch {
+            return 35;
+        }
+    })();
+
     const state = {
         currentTrackId: TRACKS[0].id,
         isPlaying: false,
         currentTime: 0,
-        volume: 80,
-        isMuted: false,
+        volume: savedVolume,
+        isMuted: savedVolume === 0,
         activeView: 'home',
         activeLibView: 'playlists',
         activeCategory: 'all',
@@ -959,6 +969,7 @@
         });
 
         updateLikedBadge();
+        updateSoundButtonUI();
         refreshIcons();
     }
 
@@ -978,25 +989,46 @@
         }, 2200);
     }
 
+    function perceptualVolume(vol) {
+        const norm = Math.min(1, Math.max(0, Number(vol) / 100));
+        return Math.pow(norm, 1.8);
+    }
+
+    function updateSoundButtonUI() {
+        if (!el.muteBtn) return;
+        const muted = state.isMuted || state.volume === 0;
+        el.muteBtn.classList.toggle('sound-muted', muted);
+        el.muteBtn.classList.toggle('sound-active', !muted && state.isPlaying);
+        const iconName = muted ? 'volume-x' : (state.volume < 45 ? 'volume-1' : 'volume-2');
+        el.muteBtn.innerHTML = `<i data-lucide="${iconName}"></i>`;
+        refreshIcons();
+    }
+
     function spawnHeartBurst(anchorEl) {
         if (!anchorEl) return;
         const rect = anchorEl.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
-        const offsets = [
-            [-18, -28], [18, -28], [-26, -10], [26, -10], [0, -36], [-10, -20], [12, -22],
-        ];
-        offsets.forEach(([tx, ty]) => {
+        const colors = ['#f43f5e', '#ec4899', '#fb7185', '#a855f7', '#f97316'];
+        const glyphs = ['❤', '💖', '💗'];
+        for (let i = 0; i < 16; i += 1) {
+            const angle = (Math.PI * 2 * i) / 16 + (Math.random() * 0.25 - 0.125);
+            const dist = 26 + Math.random() * 34;
+            const tx = Math.round(Math.cos(angle) * dist);
+            const ty = Math.round(Math.sin(angle) * dist - 14);
             const p = document.createElement('span');
             p.className = 'heart-burst-particle';
-            p.textContent = '❤';
+            p.textContent = glyphs[i % glyphs.length];
             p.style.left = `${cx}px`;
             p.style.top = `${cy}px`;
             p.style.setProperty('--tx', `${tx}px`);
             p.style.setProperty('--ty', `${ty}px`);
+            p.style.setProperty('--hs', `${12 + (i % 3) * 4}px`);
+            p.style.setProperty('--hc', colors[i % colors.length]);
+            p.style.setProperty('--rot', `${Math.round(Math.random() * 40 - 20)}deg`);
             document.body.appendChild(p);
-            window.setTimeout(() => p.remove(), 750);
-        });
+            window.setTimeout(() => p.remove(), 920);
+        }
     }
 
     function toggleLike(trackId, anchorEl) {
@@ -1132,7 +1164,7 @@
             if (track.audioUrl) {
                 audioEl.src = track.audioUrl;
                 audioEl.muted = state.isMuted;
-                audioEl.volume = state.isMuted ? 0 : state.volume / 100;
+                audioEl.volume = state.isMuted ? 0 : perceptualVolume(state.volume);
                 if (autoPlay) {
                     audioEl.play().catch(() => {});
                 }
@@ -1575,8 +1607,10 @@
         el.barLikeBtn.addEventListener('click', (e) => toggleLike(state.currentTrackId, e.currentTarget));
 
         // Sliders
+        el.volumeSlider.value = String(state.volume);
         syncSliderVars(el.seekSlider);
         syncSliderVars(el.volumeSlider);
+        updateSoundButtonUI();
 
         el.seekSlider.addEventListener('input', (e) => {
             state.currentTime = Number(e.target.value);
@@ -1593,9 +1627,11 @@
         el.volumeSlider.addEventListener('input', (e) => {
             state.volume = Number(e.target.value);
             state.isMuted = state.volume === 0;
+            try { localStorage.setItem(VOLUME_STORAGE_KEY, String(state.volume)); } catch {}
             syncSliderVars(el.volumeSlider);
             audioEl.muted = state.isMuted;
-            audioEl.volume = state.volume / 100;
+            audioEl.volume = perceptualVolume(state.volume);
+            updateSoundButtonUI();
             if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
                 if (!state.isMuted && typeof state.ytPlayer.unMute === 'function') state.ytPlayer.unMute();
                 state.ytPlayer.setVolume(state.volume);
@@ -1604,11 +1640,12 @@
 
         el.muteBtn.addEventListener('click', () => {
             state.isMuted = !state.isMuted;
-            const targetVol = state.isMuted ? 0 : (state.volume || 80);
+            const targetVol = state.isMuted ? 0 : (state.volume || 35);
             el.volumeSlider.value = String(targetVol);
             syncSliderVars(el.volumeSlider);
             audioEl.muted = state.isMuted;
-            audioEl.volume = targetVol / 100;
+            audioEl.volume = perceptualVolume(targetVol);
+            updateSoundButtonUI();
             if (state.ytReady && state.ytPlayer && typeof state.ytPlayer.setVolume === 'function') {
                 if (state.isMuted && typeof state.ytPlayer.mute === 'function') state.ytPlayer.mute();
                 else if (!state.isMuted && typeof state.ytPlayer.unMute === 'function') state.ytPlayer.unMute();
