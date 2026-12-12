@@ -2574,14 +2574,19 @@ a:focus-visible {
 
     /* Floating Player Bar above Mobile Bottom Nav */
     .music-player-bar {
-        width: calc(100% - 12px);
-        max-width: calc(100% - 12px);
-        bottom: 62px;
+        position: fixed;
+        left: 10px;
+        right: 10px;
+        bottom: 66px;
+        transform: none;
+        width: auto;
+        max-width: none;
         height: auto;
-        padding: 8px 12px 6px;
-        border-radius: 18px;
+        padding: 10px 12px 8px;
+        border-radius: 20px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
         grid-template-columns: minmax(0, 1fr) auto auto;
-        gap: 4px 8px;
+        gap: 6px 8px;
         z-index: 30;
     }
 
@@ -2592,10 +2597,6 @@ a:focus-visible {
     }
 
     .volume-wrap {
-        width: auto;
-    }
-
-    .volume-slider {
         display: none;
     }
 

@@ -1110,6 +1110,7 @@
 
     function perceptualVolume(vol) {
         const norm = Math.min(1, Math.max(0, Number(vol) / 100));
+        if (window.innerWidth <= 780) return norm;
         return Math.pow(norm, 1.8);
     }
 
