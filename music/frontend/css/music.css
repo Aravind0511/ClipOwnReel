@@ -1015,7 +1015,8 @@ input[type="range"].music-slider:focus-visible {
     width: 78px;
 }
 
-.bar-like-btn {
+.bar-like-btn,
+.bar-add-pl-btn {
     width: 28px;
     height: 28px;
     border-radius: 50%;
@@ -1023,6 +1024,24 @@ input[type="range"].music-slider:focus-visible {
     align-items: center;
     justify-content: center;
     color: var(--text-muted);
+    transition: color 0.16s, background 0.16s, transform 0.16s;
+}
+
+.bar-add-pl-btn:hover {
+    color: #c084fc;
+    background: rgba(168, 85, 247, 0.16);
+}
+
+.bar-add-pl-btn.added {
+    color: #c084fc;
+    background: rgba(168, 85, 247, 0.22);
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.5);
+    animation: heartPop 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bar-add-pl-btn svg {
+    width: 15px;
+    height: 15px;
 }
 
 .bar-like-btn.active {

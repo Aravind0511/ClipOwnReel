@@ -315,6 +315,7 @@
         barTitle: document.getElementById('barTitle'),
         barArtist: document.getElementById('barArtist'),
         barLikeBtn: document.getElementById('barLikeBtn'),
+        barAddPlaylistBtn: document.getElementById('barAddPlaylistBtn'),
         playPauseBtn: document.getElementById('playPauseBtn'),
         prevBtn: document.getElementById('prevBtn'),
         nextBtn: document.getElementById('nextBtn'),
@@ -1736,6 +1737,23 @@
         el.prevBtn.addEventListener('click', playPrev);
         el.npLikeBtn.addEventListener('click', (e) => toggleLike(state.currentTrackId, e.currentTarget));
         el.barLikeBtn.addEventListener('click', (e) => toggleLike(state.currentTrackId, e.currentTarget));
+        if (el.barAddPlaylistBtn) {
+            el.barAddPlaylistBtn.addEventListener('click', () => {
+                const track = getCurrentTrack();
+                if (!track || PLAYLISTS.length === 0) return;
+                const target = PLAYLISTS.find((p) => p.id === state.activePlaylistId) || PLAYLISTS[0];
+                if (!target.tracks.some((t) => t.id === track.id)) {
+                    target.tracks.push({ ...track });
+                    savePlaylists();
+                    renderPlaylists();
+                    renderHomeDashboard();
+                }
+                el.barAddPlaylistBtn.classList.remove('added');
+                void el.barAddPlaylistBtn.offsetWidth;
+                el.barAddPlaylistBtn.classList.add('added');
+                showToast(`Added "${track.title.split('|')[0].trim()}" to "${target.name}"`);
+            });
+        }
 
         // Sliders
         el.volumeSlider.value = String(state.volume);
