@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/music.css?v=20261212-6">
+    <link rel="stylesheet" href="static/css/music.css?v=20261212-7">
 </head>
 <body class="music-body">
     <!-- Ambient Background Glow -->
@@ -119,6 +119,9 @@
                     </a>
                     <button type="button" id="musicSettingsBtn" class="circle-icon-btn" title="Music Language Settings" aria-label="Language Settings">
                         <i data-lucide="settings"></i>
+                    </button>
+                    <button type="button" id="accountBtn" class="circle-icon-btn" title="Account &amp; Cloud Sync" aria-label="Account and Cloud Sync">
+                        <i data-lucide="user"></i>
                     </button>
                     <button type="button" id="openNowPlayingBtn" class="circle-avatar-btn" title="Open Now Playing" aria-label="Toggle Now Playing">
                         CL
@@ -496,6 +499,54 @@
         </button>
     </div>
 
-    <script src="static/js/music.js?v=20261212-6"></script>
+    <!-- User Account & Cloud Sync Dialog -->
+    <dialog id="authDialog" class="music-dialog" aria-labelledby="authDialogTitle">
+        <div class="dialog-card">
+            <div class="auth-head">
+                <h2 id="authDialogTitle">ClipOwn Account</h2>
+                <button type="button" id="closeAuthDialogBtn" class="np-close-btn" aria-label="Close Account Dialog">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <!-- Signed-out View -->
+            <div id="authSignedOutView" class="auth-view">
+                <p class="dialog-desc">Sign in to sync your Playlists, Liked Songs, Recently Played, and Language Preferences across devices.</p>
+                <button type="button" id="googleSignInBtn" class="btn-google-auth">
+                    <span>Continue with Google</span>
+                </button>
+                <div class="auth-divider"><span>or</span></div>
+                <div class="auth-mode-tabs" role="tablist">
+                    <button type="button" role="tab" id="authTabSignIn" class="auth-mode-tab active" aria-selected="true">Sign In</button>
+                    <button type="button" role="tab" id="authTabSignUp" class="auth-mode-tab" aria-selected="false">Create Account</button>
+                </div>
+                <form id="emailAuthForm" class="auth-form">
+                    <input type="text" id="authNameInput" class="dialog-input hidden" placeholder="Display Name (e.g. Aravind K)" maxlength="40">
+                    <input type="email" id="authEmailInput" class="dialog-input" placeholder="Email address" required>
+                    <input type="password" id="authPasswordInput" class="dialog-input" placeholder="Password (min 6 chars)" required minlength="6">
+                    <p id="authErrorText" class="auth-error hidden"></p>
+                    <button type="submit" id="emailAuthSubmitBtn" class="btn-dialog-save">Sign In</button>
+                </form>
+            </div>
+
+            <!-- Signed-in View -->
+            <div id="authSignedInView" class="auth-view hidden">
+                <div class="auth-profile-card">
+                    <div id="authProfileAvatar" class="circle-avatar-btn">U</div>
+                    <div class="auth-profile-meta">
+                        <div id="authProfileName" class="auth-profile-name">User</div>
+                        <div id="authProfileEmail" class="auth-profile-email">user@example.com</div>
+                    </div>
+                    <span class="source-pill">Cloud Synced</span>
+                </div>
+                <div class="dialog-actions">
+                    <button type="button" id="signOutBtn" class="btn-dialog-cancel">Sign Out</button>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
+    <script src="static/js/firebase-sync.js?v=20261212-7"></script>
+    <script src="static/js/music.js?v=20261212-7"></script>
 </body>
 </html>

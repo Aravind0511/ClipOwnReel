@@ -2163,6 +2163,113 @@ a:focus-visible {
     100% { transform: scaleY(1); }
 }
 
+/* Auth & Cloud Sync Dialog */
+.auth-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.auth-view {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.btn-google-auth {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    color: #090a11;
+    font-size: 0.86rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn-google-auth:hover {
+    background: #e2e8f0;
+}
+
+.auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+}
+
+.auth-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.auth-mode-tab {
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.auth-mode-tab.active {
+    background: rgba(168, 85, 247, 0.24);
+    border: 1px solid rgba(236, 72, 153, 0.5);
+    color: #ffffff;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.auth-error {
+    font-size: 0.78rem;
+    color: #fda4af;
+}
+
+.auth-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-subtle);
+}
+
+.auth-profile-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.auth-profile-name {
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.auth-profile-email {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .music-toast {
     position: fixed;
     top: 20px;

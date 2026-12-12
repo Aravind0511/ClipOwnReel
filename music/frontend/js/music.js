@@ -112,6 +112,31 @@
         } catch {
             // Ignore
         }
+        syncLibraryToCloud();
+    }
+
+    function syncLibraryToCloud() {
+        const cloud = window.ClipOwnCloud;
+        const user = cloud && cloud.getUser ? cloud.getUser() : null;
+        if (!user) return;
+        const likedTracks = TRACKS.filter((t) => t.liked);
+        cloud.saveUserLibrary(user.uid, {
+            playlists: PLAYLISTS,
+            likedTracks,
+            recentlyPlayed: getRecentlyPlayed(),
+        }).catch(() => {});
+    }
+
+    function syncPrefsToCloud() {
+        const cloud = window.ClipOwnCloud;
+        const user = cloud && cloud.getUser ? cloud.getUser() : null;
+        if (!user) return;
+        cloud.saveUserPrefs(user.uid, {
+            displayName: user.displayName || '',
+            email: user.email || '',
+            preferredLang: localStorage.getItem(PREFERRED_LANG_KEY) || 'all',
+            volume: state.volume,
+        }).catch(() => {});
     }
 
     function getRecentlyPlayed() {
@@ -135,6 +160,7 @@
         } catch {
             // Ignore
         }
+        syncLibraryToCloud();
     }
 
     function openRecentlyPlayedView() {
@@ -1050,6 +1076,7 @@
         }
         renderTracks();
         renderNowPlaying();
+        syncLibraryToCloud();
     }
 
     function openContextMenu(trackId, anchorEl) {
@@ -1187,6 +1214,7 @@
 
         renderTracks();
         renderNowPlaying();
+        syncLibraryToCloud();
     }
 
     function togglePlayPause() {
@@ -1212,6 +1240,7 @@
         else stopTimer();
         renderTracks();
         renderNowPlaying();
+        syncLibraryToCloud();
     }
 
     function playNext() {
@@ -1425,6 +1454,7 @@
                 } catch {
                     // Ignore
                 }
+                syncPrefsToCloud();
                 el.musicSettingsDialog.close();
                 loadFeed('all');
             });
@@ -1955,8 +1985,127 @@
         window.requestAnimationFrame(drawWavyProgress);
     }
 
+    // Account & Cloud Sync Wiring
+    function initCloudAccount() {
+        const accountBtn = document.getElementById('accountBtn');
+        const authDialog = document.getElementById('authDialog');
+        const closeAuthBtn = document.getElementById('closeAuthDialogBtn');
+        const signedOutView = document.getElementById('authSignedOutView');
+        const signedInView = document.getElementById('authSignedInView');
+        const googleBtn = document.getElementById('googleSignInBtn');
+        const tabSignIn = document.getElementById('authTabSignIn');
+        const tabSignUp = document.getElementById('authTabSignUp');
+        const emailForm = document.getElementById('emailAuthForm');
+        const nameInput = document.getElementById('authNameInput');
+        const emailInput = document.getElementById('authEmailInput');
+        const passInput = document.getElementById('authPasswordInput');
+        const errorText = document.getElementById('authErrorText');
+        const submitBtn = document.getElementById('emailAuthSubmitBtn');
+        const signOutBtn = document.getElementById('signOutBtn');
+        const profileName = document.getElementById('authProfileName');
+        const profileEmail = document.getElementById('authProfileEmail');
+        const profileAvatar = document.getElementById('authProfileAvatar');
+
+        let isSignUpMode = false;
+        const setAuthMode = (signUp) => {
+            isSignUpMode = signUp;
+            tabSignIn.classList.toggle('active', !signUp);
+            tabSignUp.classList.toggle('active', signUp);
+            tabSignIn.setAttribute('aria-selected', String(!signUp));
+            tabSignUp.setAttribute('aria-selected', String(signUp));
+            nameInput.classList.toggle('hidden', !signUp);
+            submitBtn.textContent = signUp ? 'Create Account' : 'Sign In';
+            errorText.classList.add('hidden');
+        };
+
+        if (accountBtn && authDialog) {
+            accountBtn.addEventListener('click', () => authDialog.showModal());
+            closeAuthBtn.addEventListener('click', () => authDialog.close());
+            tabSignIn.addEventListener('click', () => setAuthMode(false));
+            tabSignUp.addEventListener('click', () => setAuthMode(true));
+
+            googleBtn.addEventListener('click', async () => {
+                errorText.classList.add('hidden');
+                try {
+                    await window.ClipOwnCloud.signInWithGoogle();
+                    authDialog.close();
+                    showToast('Signed in with Google');
+                } catch (err) {
+                    errorText.textContent = err.message || 'Google sign-in failed.';
+                    errorText.classList.remove('hidden');
+                }
+            });
+
+            emailForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                errorText.classList.add('hidden');
+                try {
+                    if (isSignUpMode) {
+                        await window.ClipOwnCloud.signUpWithEmail(
+                            emailInput.value.trim(),
+                            passInput.value,
+                            nameInput.value.trim()
+                        );
+                    } else {
+                        await window.ClipOwnCloud.signInWithEmail(
+                            emailInput.value.trim(),
+                            passInput.value
+                        );
+                    }
+                    authDialog.close();
+                    showToast('Signed in to ClipOwn Account');
+                } catch (err) {
+                    errorText.textContent = err.message || 'Authentication failed.';
+                    errorText.classList.remove('hidden');
+                }
+            });
+
+            signOutBtn.addEventListener('click', async () => {
+                await window.ClipOwnCloud.signOutUser();
+                authDialog.close();
+                showToast('Signed out');
+            });
+        }
+
+        if (window.ClipOwnCloud) {
+            window.ClipOwnCloud.init(async (user) => {
+                if (user) {
+                    signedOutView.classList.add('hidden');
+                    signedInView.classList.remove('hidden');
+                    const display = user.displayName || user.email || 'User';
+                    profileName.textContent = display;
+                    profileEmail.textContent = user.email || '';
+                    profileAvatar.textContent = display.charAt(0).toUpperCase();
+                    if (accountBtn) accountBtn.title = `Signed in as ${display}`;
+
+                    const cloudData = await window.ClipOwnCloud.loadUserData(user.uid);
+                    if (cloudData) {
+                        const { profile, library } = cloudData;
+                        if (profile.preferredLang) {
+                            localStorage.setItem(PREFERRED_LANG_KEY, profile.preferredLang);
+                        }
+                        if (Array.isArray(library.playlists) && library.playlists.length > 0) {
+                            PLAYLISTS = library.playlists;
+                            localStorage.setItem(PLAYLISTS_STORAGE_KEY, JSON.stringify(PLAYLISTS));
+                            renderPlaylists();
+                            renderHomeDashboard();
+                        }
+                        if (Array.isArray(library.recentlyPlayed) && library.recentlyPlayed.length > 0) {
+                            localStorage.setItem(RECENTLY_PLAYED_KEY, JSON.stringify(library.recentlyPlayed));
+                        }
+                    }
+                } else {
+                    signedOutView.classList.remove('hidden');
+                    signedInView.classList.add('hidden');
+                    if (accountBtn) accountBtn.title = 'Account & Cloud Sync';
+                }
+            });
+        }
+    }
+
     // Init
     bindEvents();
+    initCloudAccount();
     updateHistoryButtons();
     renderPlaylists();
     renderTracks();
