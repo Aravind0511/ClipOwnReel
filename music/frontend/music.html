@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/music.css?v=20261211-11">
+    <link rel="stylesheet" href="static/css/music.css?v=20261212-1">
 </head>
 <body class="music-body">
     <!-- Ambient Background Glow -->
@@ -179,27 +179,61 @@
                     <!-- Playlists Grid -->
                     <div id="libPlaylistsGrid" class="lib-playlists-grid"></div>
 
-                    <!-- Playlist Detail View (Drag & Move Reorder) -->
+                    <!-- Playlist Detail View (Desktop & Mobile Hero + Drag/Move Reorder) -->
                     <div id="playlistDetailView" class="playlist-detail-view hidden">
-                        <div class="playlist-detail-head">
-                            <button type="button" id="backToLibBtn" class="btn-back-lib">
-                                <i data-lucide="arrow-left"></i>
-                                <span>Back</span>
-                            </button>
-                            <div class="playlist-detail-meta">
-                                <h2 id="playlistDetailTitle">Playlist</h2>
-                                <span id="playlistDetailCount" class="section-meta">0 songs • Drag or use ↑↓ to reorder</span>
+                        <div id="playlistHeroBanner" class="playlist-hero-banner">
+                            <div class="playlist-hero-top-actions">
+                                <button type="button" id="backToLibBtn" class="btn-back-lib">
+                                    <i data-lucide="arrow-left"></i>
+                                    <span>Back</span>
+                                </button>
+                                <button type="button" id="editPlaylistBtn" class="btn-back-lib" title="Edit Playlist Cover & Name">
+                                    <i data-lucide="pencil"></i>
+                                    <span>Edit</span>
+                                </button>
                             </div>
-                            <button type="button" id="playPlaylistAllBtn" class="btn-lib-play">
-                                <i data-lucide="play"></i>
-                                <span>Play All</span>
-                            </button>
+
+                            <div class="playlist-hero-main">
+                                <div id="playlistHeroCover" class="playlist-hero-cover">
+                                    <i data-lucide="list-music"></i>
+                                </div>
+                                <div class="playlist-hero-info">
+                                    <span class="playlist-hero-kicker">PLAYLIST</span>
+                                    <h2 id="playlistDetailTitle" class="playlist-hero-title">Playlist</h2>
+                                    <p id="playlistDetailMeta" class="playlist-hero-meta">Curated by Aravind K • 0 songs</p>
+                                    <div class="playlist-hero-buttons">
+                                        <button type="button" id="playPlaylistAllBtn" class="btn-lib-play">
+                                            <i data-lucide="play"></i>
+                                            <span>Play</span>
+                                        </button>
+                                        <button type="button" id="shufflePlaylistBtn" class="btn-lib-new">
+                                            <i data-lucide="shuffle"></i>
+                                            <span>Shuffle</span>
+                                        </button>
+                                        <button type="button" id="addSongsToPlBtn" class="btn-lib-new">
+                                            <i data-lucide="plus"></i>
+                                            <span>Add Songs</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="resumePlaylistCard" class="resume-playlist-card hidden">
+                                    <div class="resume-card-info">
+                                        <span class="resume-kicker">Resume Playlist</span>
+                                        <span id="resumeTrackName" class="resume-track-name">Track</span>
+                                    </div>
+                                    <button type="button" id="resumePlaylistBtn" class="btn-resume-pill">Resume</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="playlist-controls-hint">
+                            <span id="playlistDetailCount" class="section-meta">Drag ⋮⋮ or use ↑↓ to reorder</span>
                         </div>
                         <ul id="playlistTrackList" class="playlist-track-list"></ul>
                     </div>
                 </section>
 
-                <div class="section-head">
+                <div id="browseSectionHead" class="section-head">
                     <h1 id="sectionHeading" class="section-heading">Latest &amp; Trending Tracks</h1>
                     <span id="trackCountLabel" class="section-meta">12 tracks</span>
                 </div>
@@ -361,6 +395,25 @@
     </dialog>
 
     <script src="https://www.youtube.com/iframe_api" async></script>
-    <script src="static/js/music.js?v=20261211-11"></script>
+    <!-- Edit Playlist Dialog (Cover Image, Playlist Name, Curator/Profile Name) -->
+    <dialog id="editPlaylistDialog" class="music-dialog" aria-labelledby="editPlaylistTitle">
+        <form method="dialog" id="editPlaylistForm" class="dialog-card">
+            <h2 id="editPlaylistTitle">Edit Playlist</h2>
+            <label for="editPlaylistNameInput" class="dialog-label">Playlist Name</label>
+            <input type="text" id="editPlaylistNameInput" class="dialog-input" required maxlength="50">
+            <label for="editPlaylistCuratorInput" class="dialog-label">Profile / Curator Name</label>
+            <input type="text" id="editPlaylistCuratorInput" class="dialog-input" placeholder="e.g. Aravind K" maxlength="40">
+            <label for="editPlaylistCoverUrlInput" class="dialog-label">Cover Image URL (or upload below)</label>
+            <input type="url" id="editPlaylistCoverUrlInput" class="dialog-input" placeholder="https://...">
+            <label for="editPlaylistCoverFileInput" class="dialog-label">Upload Cover Image</label>
+            <input type="file" id="editPlaylistCoverFileInput" class="dialog-input" accept="image/*">
+            <div class="dialog-actions">
+                <button type="button" id="cancelEditPlaylistBtn" class="btn-dialog-cancel">Cancel</button>
+                <button type="submit" class="btn-dialog-save">Save Changes</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="static/js/music.js?v=20261212-1"></script>
 </body>
 </html>

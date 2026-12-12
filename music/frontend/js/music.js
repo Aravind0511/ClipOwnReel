@@ -173,12 +173,30 @@
         libraryViewPanel: document.getElementById('libraryViewPanel'),
         libPlaylistsGrid: document.getElementById('libPlaylistsGrid'),
         playlistDetailView: document.getElementById('playlistDetailView'),
+        playlistHeroBanner: document.getElementById('playlistHeroBanner'),
+        playlistHeroCover: document.getElementById('playlistHeroCover'),
         playlistDetailTitle: document.getElementById('playlistDetailTitle'),
+        playlistDetailMeta: document.getElementById('playlistDetailMeta'),
         playlistDetailCount: document.getElementById('playlistDetailCount'),
         playlistTrackList: document.getElementById('playlistTrackList'),
         backToLibBtn: document.getElementById('backToLibBtn'),
+        editPlaylistBtn: document.getElementById('editPlaylistBtn'),
         playPlaylistAllBtn: document.getElementById('playPlaylistAllBtn'),
+        shufflePlaylistBtn: document.getElementById('shufflePlaylistBtn'),
+        addSongsToPlBtn: document.getElementById('addSongsToPlBtn'),
+        resumePlaylistCard: document.getElementById('resumePlaylistCard'),
+        resumeTrackName: document.getElementById('resumeTrackName'),
+        resumePlaylistBtn: document.getElementById('resumePlaylistBtn'),
         libNewPlaylistBtn: document.getElementById('libNewPlaylistBtn'),
+        categoryStrip: document.querySelector('.category-strip'),
+        browseSectionHead: document.getElementById('browseSectionHead'),
+        editPlaylistDialog: document.getElementById('editPlaylistDialog'),
+        editPlaylistForm: document.getElementById('editPlaylistForm'),
+        editPlaylistNameInput: document.getElementById('editPlaylistNameInput'),
+        editPlaylistCuratorInput: document.getElementById('editPlaylistCuratorInput'),
+        editPlaylistCoverUrlInput: document.getElementById('editPlaylistCoverUrlInput'),
+        editPlaylistCoverFileInput: document.getElementById('editPlaylistCoverFileInput'),
+        cancelEditPlaylistBtn: document.getElementById('cancelEditPlaylistBtn'),
         trackList: document.getElementById('trackList'),
         playlistList: document.getElementById('playlistList'),
         upNextList: document.getElementById('upNextList'),
@@ -471,7 +489,29 @@
         el.libPlaylistsGrid.classList.add('hidden');
         el.playlistDetailView.classList.remove('hidden');
         el.playlistDetailTitle.textContent = pl.name;
-        el.playlistDetailCount.textContent = `${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'} • Drag or use ↑↓ to reorder`;
+        const curator = pl.curator || 'Aravind K';
+        const totalSec = pl.tracks.reduce((sum, t) => sum + (Number(t.durationSec) || 0), 0);
+        const mins = Math.max(1, Math.round(totalSec / 60));
+        el.playlistDetailMeta.textContent = `Curated by ${curator} • Public • ${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'} • ${mins} min`;
+        el.playlistDetailCount.textContent = `Drag ⋮⋮ or use ↑↓ to reorder`;
+
+        if (pl.coverUrl) {
+            el.playlistHeroCover.style.background = `url('${pl.coverUrl}') center / cover no-repeat`;
+            el.playlistHeroCover.innerHTML = '';
+            el.playlistHeroBanner.style.background = `linear-gradient(135deg, rgba(16,18,27,0.78), rgba(16,18,27,0.94)), url('${pl.coverUrl}') center / cover no-repeat`;
+        } else {
+            el.playlistHeroCover.style.background = pl.gradient;
+            el.playlistHeroCover.innerHTML = '<i data-lucide="list-music"></i>';
+            el.playlistHeroBanner.style.background = 'linear-gradient(135deg, rgba(45, 32, 72, 0.78) 0%, rgba(16, 18, 27, 0.92) 100%)';
+        }
+
+        if (pl.tracks.length > 0) {
+            el.resumePlaylistCard.classList.remove('hidden');
+            el.resumeTrackName.textContent = `${pl.tracks[0].title} • ${pl.tracks[0].artist}`;
+        } else {
+            el.resumePlaylistCard.classList.add('hidden');
+        }
+
         el.playlistTrackList.innerHTML = '';
 
         if (pl.tracks.length === 0) {
@@ -558,6 +598,9 @@
         if (!el.libraryViewPanel) return;
         const isLib = state.activeView === 'library';
         el.libraryViewPanel.classList.toggle('hidden', !isLib);
+        if (el.categoryStrip) el.categoryStrip.classList.toggle('hidden', isLib);
+        if (el.browseSectionHead) el.browseSectionHead.classList.toggle('hidden', isLib);
+        if (el.trackList) el.trackList.classList.toggle('hidden', isLib);
         if (!isLib) return;
 
         document.querySelectorAll('.lib-view-tab').forEach((tab) => {
@@ -1094,6 +1137,62 @@
         }
         if (el.libNewPlaylistBtn) {
             el.libNewPlaylistBtn.addEventListener('click', () => el.newPlaylistBtn.click());
+        }
+        if (el.shufflePlaylistBtn) {
+            el.shufflePlaylistBtn.addEventListener('click', () => {
+                const pl = PLAYLISTS.find((p) => p.id === state.activePlaylistId);
+                if (pl && pl.tracks.length > 0) {
+                    const pick = pl.tracks[Math.floor(Math.random() * pl.tracks.length)];
+                    if (!TRACKS.some((t) => t.id === pick.id)) TRACKS.unshift(pick);
+                    selectTrack(pick.id, true);
+                }
+            });
+        }
+        if (el.addSongsToPlBtn) {
+            el.addSongsToPlBtn.addEventListener('click', () => {
+                applyNavSnapshot({ view: 'home', libView: 'playlists', category: state.activeCategory }, true);
+            });
+        }
+        if (el.resumePlaylistBtn) {
+            el.resumePlaylistBtn.addEventListener('click', () => el.playPlaylistAllBtn.click());
+        }
+        if (el.editPlaylistBtn && el.editPlaylistDialog) {
+            el.editPlaylistBtn.addEventListener('click', () => {
+                const pl = PLAYLISTS.find((p) => p.id === state.activePlaylistId);
+                if (!pl) return;
+                el.editPlaylistNameInput.value = pl.name || '';
+                el.editPlaylistCuratorInput.value = pl.curator || 'Aravind K';
+                el.editPlaylistCoverUrlInput.value = pl.coverUrl && !pl.coverUrl.startsWith('data:') ? pl.coverUrl : '';
+                el.editPlaylistCoverFileInput.value = '';
+                el.editPlaylistDialog.showModal();
+            });
+            el.cancelEditPlaylistBtn.addEventListener('click', () => el.editPlaylistDialog.close());
+            el.editPlaylistForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const pl = PLAYLISTS.find((p) => p.id === state.activePlaylistId);
+                if (!pl) return;
+                pl.name = el.editPlaylistNameInput.value.trim() || pl.name;
+                pl.curator = el.editPlaylistCuratorInput.value.trim() || 'Aravind K';
+                const urlVal = el.editPlaylistCoverUrlInput.value.trim();
+                const file = el.editPlaylistCoverFileInput.files && el.editPlaylistCoverFileInput.files[0];
+                const finishSave = () => {
+                    savePlaylists();
+                    el.editPlaylistDialog.close();
+                    renderPlaylists();
+                    renderPlaylistDetail(pl);
+                };
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        pl.coverUrl = String(reader.result || '');
+                        finishSave();
+                    };
+                    reader.readAsDataURL(file);
+                } else {
+                    if (urlVal) pl.coverUrl = urlVal;
+                    finishSave();
+                }
+            });
         }
 
         // History arrows
