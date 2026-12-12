@@ -2342,17 +2342,63 @@ a:focus-visible {
     height: 14px;
 }
 
+/* Subtle Dark Scrollbars */
+.main-scroll-area::-webkit-scrollbar,
+.sidebar-library::-webkit-scrollbar,
+.up-next-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.main-scroll-area::-webkit-scrollbar-thumb,
+.sidebar-library::-webkit-scrollbar-thumb,
+.up-next-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+}
+
+.category-strip,
+.lib-view-tabs {
+    scrollbar-width: none;
+}
+
+.category-strip::-webkit-scrollbar,
+.lib-view-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.mobile-search-box,
+.mobile-bottom-nav {
+    display: none;
+}
+
 /* Responsive */
 @media (max-width: 780px) {
     .mobile-only-btn {
         display: inline-flex;
     }
 
+    .topbar-search-wrap {
+        display: none;
+    }
+
+    .mobile-search-box {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 40px;
+        padding: 0 14px;
+        border-radius: var(--radius-pill);
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(168, 85, 247, 0.45);
+    }
+
     .music-shell,
-    .music-shell.np-collapsed {
+    .music-shell.np-collapsed,
+    .music-shell.sidebar-collapsed,
+    .music-shell.sidebar-collapsed.np-collapsed {
         grid-template-columns: 1fr;
         grid-template-rows: minmax(0, 1fr);
-        padding: 8px;
+        padding: 6px;
         gap: 0;
         height: 100%;
     }
@@ -2363,41 +2409,92 @@ a:focus-visible {
 
     .music-main {
         height: 100%;
-        padding: 12px 12px 0;
+        padding: 10px 10px 0;
         gap: 10px;
+        overflow: hidden;
     }
 
     .main-scroll-area {
-        padding-bottom: 120px;
+        padding-right: 0;
+        padding-bottom: 176px;
+        overflow-x: hidden;
     }
 
+    /* Fix Home Dashboard 20px horizontal overflow */
+    .home-dashboard,
+    .home-top-grid,
+    .home-trending-card,
+    .listen-again-box,
+    .listen-again-grid {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .home-trending-card {
+        padding: 14px;
+    }
+
+    .trending-art {
+        width: 76px;
+        height: 76px;
+    }
+
+    .listen-again-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .lib-playlists-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .pl-track-item {
+        grid-template-columns: 20px 36px minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .pl-track-actions {
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+    }
+
+    /* Keep Now Playing above player bar so Play/Pause/Seek stay accessible */
     .music-now-playing {
         position: fixed;
-        inset: 8px;
-        z-index: 50;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        bottom: 168px;
+        z-index: 18;
         width: auto;
         height: auto;
+        overflow-y: auto;
         transition: transform 0.24s ease, opacity 0.2s ease;
     }
 
     .music-shell.np-collapsed .music-now-playing {
         position: fixed;
-        inset: 8px;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        bottom: 168px;
         width: auto;
         transform: translateY(105%);
         opacity: 0;
         pointer-events: none;
     }
 
+    /* Floating Player Bar above Mobile Bottom Nav */
     .music-player-bar {
-        width: calc(100% - 16px);
-        max-width: calc(100% - 16px);
-        bottom: 10px;
+        width: calc(100% - 12px);
+        max-width: calc(100% - 12px);
+        bottom: 62px;
         height: auto;
-        padding: 10px 12px 8px;
-        border-radius: 20px;
+        padding: 8px 12px 6px;
+        border-radius: 18px;
         grid-template-columns: minmax(0, 1fr) auto auto;
-        gap: 6px 8px;
+        gap: 4px 8px;
+        z-index: 30;
     }
 
     .progress-row {
@@ -2407,6 +2504,48 @@ a:focus-visible {
     }
 
     .volume-wrap {
+        width: auto;
+    }
+
+    .volume-slider {
         display: none;
+    }
+
+    /* Mobile Bottom Navigation Bar */
+    .mobile-bottom-nav {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 35;
+        height: 54px;
+        background: rgba(11, 13, 21, 0.92);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid var(--border-subtle);
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        align-items: center;
+    }
+
+    .mobile-nav-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        height: 100%;
+        font-size: 0.7rem;
+        font-weight: 600;
+        color: var(--text-muted);
+    }
+
+    .mobile-nav-btn svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .mobile-nav-btn.active {
+        color: #f472b6;
     }
 }

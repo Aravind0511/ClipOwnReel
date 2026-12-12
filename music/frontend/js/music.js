@@ -296,6 +296,8 @@
         trackCountLabel: document.getElementById('trackCountLabel'),
         sectionHeading: document.getElementById('sectionHeading'),
         searchInput: document.getElementById('musicSearchInput'),
+        mobileSearchInput: document.getElementById('mobileSearchInput'),
+        mainScrollArea: document.querySelector('.main-scroll-area'),
         likedCountBadge: document.getElementById('likedCountBadge'),
         navBackBtn: document.getElementById('navBackBtn'),
         navFwdBtn: document.getElementById('navFwdBtn'),
@@ -399,6 +401,9 @@
         document.querySelectorAll('.sidebar-nav-item').forEach((b) => {
             b.classList.toggle('active', b.dataset.view === state.activeView);
         });
+        document.querySelectorAll('.mobile-nav-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mobileView === state.activeView);
+        });
         document.querySelectorAll('.lib-nav-item').forEach((b) => {
             b.classList.toggle('active', b.dataset.libView === state.activeLibView);
         });
@@ -412,6 +417,7 @@
 
         if (recordHistory) pushHistory(snap);
         updateHistoryButtons();
+        if (el.mainScrollArea) el.mainScrollArea.scrollTop = 0;
         renderSearchView();
         renderLibraryView();
         renderTracks();
@@ -587,6 +593,7 @@
     }
 
     function renderPlaylistDetail(pl) {
+        if (el.mainScrollArea) el.mainScrollArea.scrollTop = 0;
         el.libPlaylistsGrid.classList.add('hidden');
         el.playlistDetailView.classList.remove('hidden');
         el.playlistDetailTitle.textContent = pl.name;
@@ -1503,10 +1510,54 @@
             });
         }
 
+        // Mobile bottom navigation (Home / Search / Library)
+        document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const view = btn.dataset.mobileView;
+                if (view === 'home') {
+                    state.searchQuery = '';
+                    if (el.searchInput) el.searchInput.value = '';
+                    if (el.mobileSearchInput) el.mobileSearchInput.value = '';
+                }
+                if (view === 'library') state.activePlaylistId = null;
+                applyNavSnapshot({ view, libView: state.activeLibView, category: state.activeCategory }, true);
+                if (view === 'search' && el.mobileSearchInput) {
+                    el.mobileSearchInput.focus();
+                }
+            });
+        });
+
+        // Mobile search input sync
+        if (el.mobileSearchInput) {
+            el.mobileSearchInput.addEventListener('input', (e) => {
+                state.searchQuery = e.target.value;
+                if (el.searchInput) el.searchInput.value = state.searchQuery;
+                renderSearchView();
+                renderTracks();
+                if (state.searchDebounceId) window.clearTimeout(state.searchDebounceId);
+                state.searchDebounceId = window.setTimeout(() => {
+                    if (state.searchQuery.trim().length >= 2) {
+                        saveSearchHistory(state.searchQuery);
+                    }
+                    runRemoteSearch(state.searchQuery);
+                }, 420);
+            });
+            el.mobileSearchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && state.searchQuery.trim()) {
+                    saveSearchHistory(state.searchQuery);
+                }
+            });
+        }
+
         // Sidebar top nav
         document.querySelectorAll('.sidebar-nav-item').forEach((btn) => {
             btn.addEventListener('click', () => {
                 const view = btn.dataset.view;
+                if (view === 'home') {
+                    state.searchQuery = '';
+                    if (el.searchInput) el.searchInput.value = '';
+                    if (el.mobileSearchInput) el.mobileSearchInput.value = '';
+                }
                 applyNavSnapshot({ view, libView: state.activeLibView, category: state.activeCategory }, true);
                 if (view === 'search') {
                     el.searchInput.focus();

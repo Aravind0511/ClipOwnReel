@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/music.css?v=20261212-8">
+    <link rel="stylesheet" href="static/css/music.css?v=20261212-9">
 </head>
 <body class="music-body">
     <!-- Ambient Background Glow -->
@@ -108,12 +108,6 @@
                 </div>
 
                 <div class="topbar-right">
-                    <button type="button" id="mobileLibraryBtn" class="circle-icon-btn mobile-only-btn" title="Library" aria-label="Open Library">
-                        <i data-lucide="library"></i>
-                    </button>
-                    <button type="button" id="mobileSearchBtn" class="circle-icon-btn mobile-only-btn" title="Search" aria-label="Open Search">
-                        <i data-lucide="search"></i>
-                    </button>
                     <a href="/" class="circle-icon-btn mobile-only-btn" title="Downloader" aria-label="Back to Downloader">
                         <i data-lucide="download"></i>
                     </a>
@@ -141,6 +135,17 @@
             <div class="main-scroll-area">
                 <!-- Dedicated Search View (History + Keyword Recommendations) -->
                 <section id="searchViewPanel" class="search-view-panel hidden" aria-label="Search History and Recommendations">
+                    <div class="mobile-search-box">
+                        <i data-lucide="search" class="search-ico"></i>
+                        <input
+                            type="search"
+                            id="mobileSearchInput"
+                            class="topbar-search-input"
+                            placeholder="Search songs, playlists, artists..."
+                            aria-label="Search songs on mobile"
+                            autocomplete="off"
+                        >
+                    </div>
                     <div class="search-panel-section">
                         <div class="search-panel-head">
                             <h2>Recent Searches</h2>
@@ -347,6 +352,21 @@
                     </button>
                 </div>
             </footer>
+            <!-- Mobile Bottom Navigation Bar -->
+            <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+                <button type="button" class="mobile-nav-btn active" data-mobile-view="home">
+                    <i data-lucide="home"></i>
+                    <span>Home</span>
+                </button>
+                <button type="button" class="mobile-nav-btn" data-mobile-view="search">
+                    <i data-lucide="search"></i>
+                    <span>Search</span>
+                </button>
+                <button type="button" class="mobile-nav-btn" data-mobile-view="library">
+                    <i data-lucide="library"></i>
+                    <span>Library</span>
+                </button>
+            </nav>
         </main>
 
         <!-- Right Panel: Now Playing (hidden by default; opens on click) -->
@@ -543,7 +563,7 @@
         </div>
     </dialog>
 
-    <script src="static/js/firebase-sync.js?v=20261212-8"></script>
-    <script src="static/js/music.js?v=20261212-8"></script>
+    <script src="static/js/firebase-sync.js?v=20261212-9"></script>
+    <script src="static/js/music.js?v=20261212-9"></script>
 </body>
 </html>
