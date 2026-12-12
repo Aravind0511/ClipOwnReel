@@ -114,6 +114,41 @@
         }
     }
 
+    function getRecentlyPlayed() {
+        try {
+            const raw = localStorage.getItem(RECENTLY_PLAYED_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function recordRecentlyPlayed(track) {
+        if (!track || !track.id) return;
+        const next = [
+            { ...track },
+            ...getRecentlyPlayed().filter((t) => t.id !== track.id),
+        ].slice(0, 20);
+        try {
+            localStorage.setItem(RECENTLY_PLAYED_KEY, JSON.stringify(next));
+        } catch {
+            // Ignore
+        }
+    }
+
+    function openRecentlyPlayedView() {
+        const recentPl = {
+            id: '__recently_played__',
+            name: 'Recently Played',
+            curator: 'Your Listening History',
+            gradient: 'linear-gradient(135deg, #0ea5e9 0%, #6366f1 55%, #ec4899 100%)',
+            tracks: getRecentlyPlayed(),
+        };
+        state.activePlaylistId = recentPl.id;
+        renderPlaylistDetail(recentPl);
+    }
+
     let PLAYLISTS = loadPlaylists();
 
     let TRACKS = [...FALLBACK_TRACKS];
@@ -146,6 +181,7 @@
 
     const SEARCH_HISTORY_KEY = 'clipown_music_search_history';
     const PREFERRED_LANG_KEY = 'clipown_music_preferred_lang';
+    const RECENTLY_PLAYED_KEY = 'clipown_music_recently_played';
     const KEYWORD_SUGGESTIONS = [
         'Anirudh Tamil Hits',
         'A.R. Rahman Tamil',
@@ -640,6 +676,23 @@
 
         if (state.activeLibView === 'playlists') {
             el.libPlaylistsGrid.innerHTML = '';
+
+            // Recently Played Card in Library
+            const recentTracks = getRecentlyPlayed();
+            const recentCard = document.createElement('div');
+            recentCard.className = 'lib-playlist-card';
+            recentCard.setAttribute('role', 'button');
+            recentCard.tabIndex = 0;
+            recentCard.innerHTML = `
+                <div class="lib-card-art" style="background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 55%, #ec4899 100%)">
+                    <i data-lucide="history"></i>
+                </div>
+                <div class="lib-card-title">Recently Played</div>
+                <div class="lib-card-sub">${recentTracks.length} song${recentTracks.length === 1 ? '' : 's'}</div>
+            `;
+            recentCard.addEventListener('click', openRecentlyPlayedView);
+            el.libPlaylistsGrid.appendChild(recentCard);
+
             PLAYLISTS.forEach((pl) => {
                 const card = document.createElement('div');
                 card.className = 'lib-playlist-card';
@@ -713,6 +766,26 @@
 
         if (el.featuredPlaylistsRow) {
             el.featuredPlaylistsRow.innerHTML = '';
+
+            // Recently Played Card
+            const recentTracks = getRecentlyPlayed();
+            const recentCard = document.createElement('div');
+            recentCard.className = 'featured-pl-card';
+            recentCard.setAttribute('role', 'button');
+            recentCard.tabIndex = 0;
+            recentCard.innerHTML = `
+                <div class="fpl-art" style="background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 55%, #ec4899 100%)">
+                    <i data-lucide="history"></i>
+                </div>
+                <div class="fpl-title">Recently Played</div>
+                <div class="fpl-sub">${recentTracks.length} track${recentTracks.length === 1 ? '' : 's'}</div>
+            `;
+            recentCard.addEventListener('click', () => {
+                applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
+                openRecentlyPlayedView();
+            });
+            el.featuredPlaylistsRow.appendChild(recentCard);
+
             PLAYLISTS.forEach((pl) => {
                 const card = document.createElement('div');
                 card.className = 'featured-pl-card';
@@ -1038,6 +1111,7 @@
         state.isPlaying = autoPlay;
 
         const track = getCurrentTrack();
+        recordRecentlyPlayed(track);
         audioEl.pause();
         audioEl.removeAttribute('src');
 
