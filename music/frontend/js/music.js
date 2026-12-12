@@ -998,11 +998,17 @@
     function updateSoundButtonUI() {
         if (!el.muteBtn) return;
         const muted = state.isMuted || state.volume === 0;
+        const track = getCurrentTrack();
+        const bpm = parseBpm(track ? track.bpm : 115);
+        const beatSec = Math.max(0.32, Math.min(0.85, 60 / bpm));
+        el.muteBtn.style.setProperty('--beat-dur', `${beatSec.toFixed(2)}s`);
         el.muteBtn.classList.toggle('sound-muted', muted);
         el.muteBtn.classList.toggle('sound-active', !muted && state.isPlaying);
-        const iconName = muted ? 'volume-x' : (state.volume < 45 ? 'volume-1' : 'volume-2');
-        el.muteBtn.innerHTML = `<i data-lucide="${iconName}"></i>`;
-        refreshIcons();
+        el.muteBtn.innerHTML = `
+            <span class="sound-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+            </span>
+        `;
     }
 
     function spawnHeartBurst(anchorEl) {

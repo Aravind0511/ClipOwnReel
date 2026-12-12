@@ -2061,12 +2061,15 @@ a:focus-visible {
     }
 }
 
-/* Heart Burst, Glowing Like & Animated Sound Button */
+/* Heart Burst, Glowing Like & Beat-Synced Sound Bars */
 .track-like-btn.liked,
 .bar-like-btn.active,
 .np-like-btn.active {
     color: #f43f5e;
-    filter: drop-shadow(0 0 10px rgba(244, 63, 94, 0.85));
+    background: rgba(244, 63, 94, 0.16);
+    box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);
+    transform: scale(1.18);
+    filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.8));
     animation: heartPop 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -2101,9 +2104,11 @@ a:focus-visible {
 
 #muteBtn {
     position: relative;
-    color: #f472b6;
+    width: 32px;
+    height: 30px;
+    border-radius: 10px;
     background: rgba(236, 72, 153, 0.12);
-    border: 1px solid rgba(236, 72, 153, 0.28);
+    border: 1px solid rgba(236, 72, 153, 0.32);
     transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
@@ -2113,20 +2118,49 @@ a:focus-visible {
     box-shadow: 0 0 14px rgba(236, 72, 153, 0.45);
 }
 
-#muteBtn.sound-active {
-    animation: soundPulse 1.6s ease-in-out infinite;
+.sound-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2.5px;
+    height: 14px;
 }
 
+.sound-bars span {
+    display: block;
+    width: 2.5px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #38bdf8 0%, #a855f7 55%, #ec4899 100%);
+    transition: height 0.2s ease, opacity 0.2s ease;
+}
+
+.sound-bars span:nth-child(1) { height: 5px; }
+.sound-bars span:nth-child(2) { height: 11px; }
+.sound-bars span:nth-child(3) { height: 14px; }
+.sound-bars span:nth-child(4) { height: 7px; }
+
+#muteBtn.sound-active .sound-bars span {
+    animation: beatBar var(--beat-dur, 0.52s) ease-in-out infinite alternate;
+}
+
+#muteBtn.sound-active .sound-bars span:nth-child(2) { animation-delay: 0.12s; }
+#muteBtn.sound-active .sound-bars span:nth-child(3) { animation-delay: 0.24s; }
+#muteBtn.sound-active .sound-bars span:nth-child(4) { animation-delay: 0.08s; }
+
 #muteBtn.sound-muted {
-    color: var(--text-muted);
     background: rgba(255, 255, 255, 0.05);
     border-color: var(--border-subtle);
+}
+
+#muteBtn.sound-muted .sound-bars span {
+    height: 3px !important;
+    opacity: 0.4;
     animation: none;
 }
 
-@keyframes soundPulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.4); }
-    50% { box-shadow: 0 0 14px 3px rgba(236, 72, 153, 0.35); }
+@keyframes beatBar {
+    0% { transform: scaleY(0.35); }
+    100% { transform: scaleY(1); }
 }
 
 .music-toast {
