@@ -137,6 +137,7 @@
         provider: 'loading',
         searchDebounceId: null,
         contextTrackId: null,
+        contextPlaylistId: null,
         activePlaylistId: null,
         dragTrackIndex: null,
         historyStack: [{ view: 'home', libView: 'playlists', category: 'all' }],
@@ -251,6 +252,8 @@
         closeNowPlayingBtn: document.getElementById('closeNowPlayingBtn'),
         openNowPlayingBtn: document.getElementById('openNowPlayingBtn'),
         trackContextMenu: document.getElementById('trackContextMenu'),
+        playlistContextMenu: document.getElementById('playlistContextMenu'),
+        musicToast: document.getElementById('musicToast'),
         newPlaylistBtn: document.getElementById('newPlaylistBtn'),
         newPlaylistDialog: document.getElementById('newPlaylistDialog'),
         newPlaylistForm: document.getElementById('newPlaylistForm'),
@@ -638,16 +641,27 @@
         if (state.activeLibView === 'playlists') {
             el.libPlaylistsGrid.innerHTML = '';
             PLAYLISTS.forEach((pl) => {
-                const card = document.createElement('button');
-                card.type = 'button';
+                const card = document.createElement('div');
                 card.className = 'lib-playlist-card';
+                card.setAttribute('role', 'button');
+                card.tabIndex = 0;
+                const art = pl.coverUrl
+                    ? `url('${pl.coverUrl}') center / cover no-repeat`
+                    : pl.gradient;
                 card.innerHTML = `
-                    <div class="lib-card-art" style="background: ${pl.gradient}">
-                        <i data-lucide="list-music"></i>
+                    <button type="button" class="pl-card-more-btn" aria-label="Playlist options for ${pl.name}">
+                        <i data-lucide="more-vertical"></i>
+                    </button>
+                    <div class="lib-card-art" style="background: ${art}">
+                        ${pl.coverUrl ? '' : '<i data-lucide="list-music"></i>'}
                     </div>
                     <div class="lib-card-title">${pl.name}</div>
                     <div class="lib-card-sub">${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'}</div>
                 `;
+                card.querySelector('.pl-card-more-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openPlaylistContextMenu(pl.id, e.currentTarget);
+                });
                 card.addEventListener('click', () => {
                     state.activePlaylistId = pl.id;
                     renderPlaylistDetail(pl);
@@ -700,19 +714,27 @@
         if (el.featuredPlaylistsRow) {
             el.featuredPlaylistsRow.innerHTML = '';
             PLAYLISTS.forEach((pl) => {
-                const card = document.createElement('button');
-                card.type = 'button';
+                const card = document.createElement('div');
                 card.className = 'featured-pl-card';
+                card.setAttribute('role', 'button');
+                card.tabIndex = 0;
                 const art = pl.coverUrl
                     ? `url('${pl.coverUrl}') center / cover no-repeat`
                     : pl.gradient;
                 card.innerHTML = `
+                    <button type="button" class="pl-card-more-btn" aria-label="Playlist options for ${pl.name}">
+                        <i data-lucide="more-vertical"></i>
+                    </button>
                     <div class="fpl-art" style="background: ${art}">
                         ${pl.coverUrl ? '' : '<i data-lucide="list-music"></i>'}
                     </div>
                     <div class="fpl-title">${pl.name}</div>
                     <div class="fpl-sub">${pl.tracks.length} track${pl.tracks.length === 1 ? '' : 's'}</div>
                 `;
+                card.querySelector('.pl-card-more-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openPlaylistContextMenu(pl.id, e.currentTarget);
+                });
                 card.addEventListener('click', () => {
                     state.activePlaylistId = pl.id;
                     applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
@@ -787,7 +809,7 @@
             row.querySelector('.track-info').addEventListener('click', () => selectTrack(track.id, true));
             row.querySelector('.track-like-btn').addEventListener('click', (e) => {
                 e.stopPropagation();
-                toggleLike(track.id);
+                toggleLike(track.id, e.currentTarget);
             });
             row.querySelector('.track-more-btn').addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -872,10 +894,48 @@
         el.likedCountBadge.textContent = String(count);
     }
 
-    function toggleLike(trackId) {
+    let toastTimerId = null;
+    function showToast(message) {
+        if (!el.musicToast) return;
+        el.musicToast.textContent = message;
+        el.musicToast.classList.remove('hidden');
+        if (toastTimerId) window.clearTimeout(toastTimerId);
+        toastTimerId = window.setTimeout(() => {
+            el.musicToast.classList.add('hidden');
+        }, 2200);
+    }
+
+    function spawnHeartBurst(anchorEl) {
+        if (!anchorEl) return;
+        const rect = anchorEl.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const offsets = [
+            [-18, -28], [18, -28], [-26, -10], [26, -10], [0, -36], [-10, -20], [12, -22],
+        ];
+        offsets.forEach(([tx, ty]) => {
+            const p = document.createElement('span');
+            p.className = 'heart-burst-particle';
+            p.textContent = '❤';
+            p.style.left = `${cx}px`;
+            p.style.top = `${cy}px`;
+            p.style.setProperty('--tx', `${tx}px`);
+            p.style.setProperty('--ty', `${ty}px`);
+            document.body.appendChild(p);
+            window.setTimeout(() => p.remove(), 750);
+        });
+    }
+
+    function toggleLike(trackId, anchorEl) {
         const track = TRACKS.find((t) => t.id === trackId);
         if (!track) return;
         track.liked = !track.liked;
+        if (track.liked) {
+            spawnHeartBurst(anchorEl);
+            showToast('Song is added to Liked Songs');
+        } else {
+            showToast('Removed from Liked Songs');
+        }
         renderTracks();
         renderNowPlaying();
     }
@@ -894,6 +954,23 @@
     function closeContextMenu() {
         el.trackContextMenu.classList.add('hidden');
         state.contextTrackId = null;
+        if (el.playlistContextMenu) {
+            el.playlistContextMenu.classList.add('hidden');
+            state.contextPlaylistId = null;
+        }
+    }
+
+    function openPlaylistContextMenu(playlistId, anchorEl) {
+        if (!el.playlistContextMenu) return;
+        closeContextMenu();
+        state.contextPlaylistId = playlistId;
+        const rect = anchorEl.getBoundingClientRect();
+        el.playlistContextMenu.classList.remove('hidden');
+        const menuW = 175;
+        const left = Math.min(window.innerWidth - menuW - 12, Math.max(12, rect.right - menuW));
+        const top = Math.min(window.innerHeight - 130, rect.bottom + 6);
+        el.playlistContextMenu.style.left = `${left}px`;
+        el.playlistContextMenu.style.top = `${top}px`;
     }
 
     function startTimer() {
@@ -1420,8 +1497,8 @@
         el.playPauseBtn.addEventListener('click', togglePlayPause);
         el.nextBtn.addEventListener('click', playNext);
         el.prevBtn.addEventListener('click', playPrev);
-        el.npLikeBtn.addEventListener('click', () => toggleLike(state.currentTrackId));
-        el.barLikeBtn.addEventListener('click', () => toggleLike(state.currentTrackId));
+        el.npLikeBtn.addEventListener('click', (e) => toggleLike(state.currentTrackId, e.currentTarget));
+        el.barLikeBtn.addEventListener('click', (e) => toggleLike(state.currentTrackId, e.currentTarget));
 
         // Sliders
         syncSliderVars(el.seekSlider);
@@ -1492,8 +1569,45 @@
             });
         });
 
+        if (el.playlistContextMenu) {
+            el.playlistContextMenu.querySelectorAll('button[data-pl-action]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const pid = state.contextPlaylistId;
+                    const action = btn.dataset.plAction;
+                    closeContextMenu();
+                    if (!pid) return;
+                    const plIdx = PLAYLISTS.findIndex((p) => p.id === pid);
+                    const pl = PLAYLISTS[plIdx];
+                    if (!pl) return;
+                    if (action === 'play') {
+                        if (pl.tracks.length > 0) {
+                            if (!TRACKS.some((t) => t.id === pl.tracks[0].id)) TRACKS.unshift(pl.tracks[0]);
+                            selectTrack(pl.tracks[0].id, true);
+                        } else {
+                            showToast('Playlist has no songs yet');
+                        }
+                    } else if (action === 'addsongs') {
+                        state.activePlaylistId = pid;
+                        applyNavSnapshot({ view: 'home', libView: 'playlists', category: state.activeCategory }, true);
+                        showToast('Click "..." → Add to Playlist on any song');
+                    } else if (action === 'delete') {
+                        PLAYLISTS.splice(plIdx, 1);
+                        if (state.activePlaylistId === pid) state.activePlaylistId = null;
+                        savePlaylists();
+                        renderPlaylists();
+                        renderHomeDashboard();
+                        renderLibraryView();
+                        showToast(`Deleted "${pl.name}"`);
+                    }
+                });
+            });
+        }
+
         document.addEventListener('click', (e) => {
-            if (!el.trackContextMenu.contains(e.target)) {
+            if (
+                !el.trackContextMenu.contains(e.target) &&
+                (!el.playlistContextMenu || !el.playlistContextMenu.contains(e.target))
+            ) {
                 closeContextMenu();
             }
         });

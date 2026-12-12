@@ -2061,6 +2061,84 @@ a:focus-visible {
     }
 }
 
+/* Heart Burst, Glowing Like & Toast */
+.track-like-btn.liked,
+.bar-like-btn.active,
+.np-like-btn.active {
+    color: #f43f5e;
+    filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.72));
+}
+
+.heart-burst-particle {
+    position: fixed;
+    z-index: 90;
+    pointer-events: none;
+    color: #f43f5e;
+    font-size: 14px;
+    line-height: 1;
+    animation: heartBurstFly 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes heartBurstFly {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) scale(0.6);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(var(--tx, 0px), var(--ty, -32px)) scale(1.25);
+    }
+}
+
+.music-toast {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 95;
+    padding: 9px 18px;
+    border-radius: var(--radius-pill);
+    background: rgba(16, 18, 27, 0.92);
+    border: 1px solid rgba(244, 63, 94, 0.55);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 600;
+    backdrop-filter: blur(14px);
+}
+
+/* Playlist Card 3-Dot Button */
+.featured-pl-card,
+.lib-playlist-card {
+    position: relative;
+}
+
+.pl-card-more-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 4;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(9, 10, 17, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+}
+
+.pl-card-more-btn:hover {
+    background: rgba(236, 72, 153, 0.85);
+}
+
+.pl-card-more-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
 /* Responsive */
 @media (max-width: 780px) {
     .mobile-only-btn {

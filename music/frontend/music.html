@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/music.css?v=20261212-2">
+    <link rel="stylesheet" href="static/css/music.css?v=20261212-3">
 </head>
 <body class="music-body">
     <!-- Ambient Background Glow -->
@@ -76,10 +76,6 @@
                     <button type="button" class="lib-nav-item" data-lib-view="songs">
                         <i data-lucide="music" class="nav-ico"></i>
                         <span>Songs</span>
-                    </button>
-                    <button type="button" class="lib-nav-item" data-lib-view="artists">
-                        <i data-lucide="mic-2" class="nav-ico"></i>
-                        <span>Artists</span>
                     </button>
                     <button type="button" class="lib-nav-item" data-lib-view="albums">
                         <i data-lucide="disc" class="nav-ico"></i>
@@ -486,6 +482,25 @@
         </form>
     </dialog>
 
-    <script src="static/js/music.js?v=20261212-2"></script>
+    <!-- Music Toast Notification -->
+    <div id="musicToast" class="music-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Playlist Cover 3-Dot Context Menu -->
+    <div id="playlistContextMenu" class="track-context-menu hidden" role="menu" aria-label="Playlist Options">
+        <button type="button" role="menuitem" data-pl-action="play">
+            <i data-lucide="play"></i>
+            <span>Play</span>
+        </button>
+        <button type="button" role="menuitem" data-pl-action="addsongs">
+            <i data-lucide="list-plus"></i>
+            <span>Add Songs</span>
+        </button>
+        <button type="button" role="menuitem" data-pl-action="delete">
+            <i data-lucide="trash-2"></i>
+            <span>Delete Playlist</span>
+        </button>
+    </div>
+
+    <script src="static/js/music.js?v=20261212-3"></script>
 </body>
 </html>
