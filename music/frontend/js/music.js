@@ -167,6 +167,7 @@
 
     const state = {
         currentTrackId: TRACKS[0].id,
+        currentTrack: TRACKS[0],
         isPlaying: false,
         currentTime: 0,
         volume: savedVolume,
@@ -322,7 +323,7 @@
     }
 
     function getCurrentTrack() {
-        return TRACKS.find((t) => t.id === state.currentTrackId) || TRACKS[0];
+        return TRACKS.find((t) => t.id === state.currentTrackId) || state.currentTrack || TRACKS[0];
     }
 
     function openNowPlaying() {
@@ -1143,6 +1144,7 @@
         state.isPlaying = autoPlay;
 
         const track = getCurrentTrack();
+        state.currentTrack = track;
         recordRecentlyPlayed(track);
         audioEl.pause();
         audioEl.removeAttribute('src');
@@ -1275,11 +1277,10 @@
             ...t,
             liked: Boolean(t.liked || likedIds.has(t.id)),
         }));
-        if (!TRACKS.some((t) => t.id === state.currentTrackId)) {
+        if (!state.isPlaying && !TRACKS.some((t) => t.id === state.currentTrackId)) {
             state.currentTrackId = TRACKS[0].id;
+            state.currentTrack = TRACKS[0];
             state.currentTime = 0;
-            state.isPlaying = false;
-            audioEl.pause();
         }
         renderTracks();
         renderNowPlaying();
