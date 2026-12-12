@@ -2040,6 +2040,21 @@ a:focus-visible {
     align-items: center;
     justify-content: center;
     color: #ffffff;
+    position: relative;
+    overflow: hidden;
+}
+
+.liked-cover-art {
+    background: linear-gradient(135deg, #4338ca 0%, #a855f7 48%, #f43f5e 100%) !important;
+    box-shadow: inset 0 0 24px rgba(244, 63, 94, 0.35);
+}
+
+.liked-cover-art svg {
+    width: 34px;
+    height: 34px;
+    fill: #ffffff;
+    color: #ffffff;
+    filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.65));
 }
 
 .fpl-title {

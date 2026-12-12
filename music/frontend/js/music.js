@@ -512,26 +512,32 @@
     }
 
     function getFilteredTracks() {
+        // When in Search view with a query, trust remote search results directly
+        if (state.activeView === 'search' && state.searchQuery.trim()) {
+            return TRACKS;
+        }
         return TRACKS.filter((track) => {
-            if (state.activeLibView === 'liked' && !track.liked) return false;
-
+            if (state.activeView === 'library' && state.activeLibView === 'liked' && !track.liked) {
+                return false;
+            }
             if (state.activeCategory === 'trending' && !track.trending) return false;
             if (
                 state.activeCategory !== 'all' &&
                 state.activeCategory !== 'trending' &&
+                track.language &&
+                track.language !== 'all' &&
                 track.language !== state.activeCategory
             ) {
                 return false;
             }
-
-            if (state.searchQuery.trim()) {
-                const q = state.searchQuery.trim().toLowerCase();
-                const hay = `${track.title} ${track.artist} ${track.langLabel} ${track.tag}`.toLowerCase();
-                if (!hay.includes(q)) return false;
-            }
-
             return true;
         });
+    }
+
+    function getPlaylistCover(pl) {
+        if (pl.coverUrl) return pl.coverUrl;
+        const withArt = (pl.tracks || []).find((t) => Boolean(t.artworkUrl));
+        return withArt ? withArt.artworkUrl : '';
     }
 
     function renderPlaylists() {
@@ -590,10 +596,11 @@
         el.playlistDetailMeta.textContent = `Curated by ${curator} • Public • ${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'} • ${mins} min`;
         el.playlistDetailCount.textContent = `Drag ⋮⋮ or use ↑↓ to reorder`;
 
-        if (pl.coverUrl) {
-            el.playlistHeroCover.style.background = `url('${pl.coverUrl}') center / cover no-repeat`;
+        const cover = getPlaylistCover(pl);
+        if (cover) {
+            el.playlistHeroCover.style.background = `url('${cover}') center / cover no-repeat`;
             el.playlistHeroCover.innerHTML = '';
-            el.playlistHeroBanner.style.background = `linear-gradient(135deg, rgba(16,18,27,0.78), rgba(16,18,27,0.94)), url('${pl.coverUrl}') center / cover no-repeat`;
+            el.playlistHeroBanner.style.background = `linear-gradient(135deg, rgba(16,18,27,0.78), rgba(16,18,27,0.94)), url('${cover}') center / cover no-repeat`;
         } else {
             el.playlistHeroCover.style.background = pl.gradient;
             el.playlistHeroCover.innerHTML = '<i data-lucide="list-music"></i>';
@@ -730,20 +737,39 @@
             recentCard.addEventListener('click', openRecentlyPlayedView);
             el.libPlaylistsGrid.appendChild(recentCard);
 
+            // Liked Songs Card in Library
+            const likedCount = TRACKS.filter((t) => t.liked).length;
+            const likedCard = document.createElement('div');
+            likedCard.className = 'lib-playlist-card';
+            likedCard.setAttribute('role', 'button');
+            likedCard.tabIndex = 0;
+            likedCard.innerHTML = `
+                <div class="lib-card-art liked-cover-art">
+                    <i data-lucide="heart"></i>
+                </div>
+                <div class="lib-card-title">Liked Songs</div>
+                <div class="lib-card-sub">${likedCount} song${likedCount === 1 ? '' : 's'}</div>
+            `;
+            likedCard.addEventListener('click', () => {
+                applyNavSnapshot({ view: 'library', libView: 'liked', category: state.activeCategory }, true);
+            });
+            el.libPlaylistsGrid.appendChild(likedCard);
+
             PLAYLISTS.forEach((pl) => {
                 const card = document.createElement('div');
                 card.className = 'lib-playlist-card';
                 card.setAttribute('role', 'button');
                 card.tabIndex = 0;
-                const art = pl.coverUrl
-                    ? `url('${pl.coverUrl}') center / cover no-repeat`
+                const cover = getPlaylistCover(pl);
+                const art = cover
+                    ? `url('${cover}') center / cover no-repeat`
                     : pl.gradient;
                 card.innerHTML = `
                     <button type="button" class="pl-card-more-btn" aria-label="Playlist options for ${pl.name}">
                         <i data-lucide="more-vertical"></i>
                     </button>
                     <div class="lib-card-art" style="background: ${art}">
-                        ${pl.coverUrl ? '' : '<i data-lucide="list-music"></i>'}
+                        ${cover ? '' : '<i data-lucide="list-music"></i>'}
                     </div>
                     <div class="lib-card-title">${pl.name}</div>
                     <div class="lib-card-sub">${pl.tracks.length} song${pl.tracks.length === 1 ? '' : 's'}</div>
@@ -823,20 +849,39 @@
             });
             el.featuredPlaylistsRow.appendChild(recentCard);
 
+            // Liked Songs Card with stylish heart cover
+            const likedCount = TRACKS.filter((t) => t.liked).length;
+            const likedCard = document.createElement('div');
+            likedCard.className = 'featured-pl-card';
+            likedCard.setAttribute('role', 'button');
+            likedCard.tabIndex = 0;
+            likedCard.innerHTML = `
+                <div class="fpl-art liked-cover-art">
+                    <i data-lucide="heart"></i>
+                </div>
+                <div class="fpl-title">Liked Songs</div>
+                <div class="fpl-sub">${likedCount} song${likedCount === 1 ? '' : 's'}</div>
+            `;
+            likedCard.addEventListener('click', () => {
+                applyNavSnapshot({ view: 'library', libView: 'liked', category: state.activeCategory }, true);
+            });
+            el.featuredPlaylistsRow.appendChild(likedCard);
+
             PLAYLISTS.forEach((pl) => {
                 const card = document.createElement('div');
                 card.className = 'featured-pl-card';
                 card.setAttribute('role', 'button');
                 card.tabIndex = 0;
-                const art = pl.coverUrl
-                    ? `url('${pl.coverUrl}') center / cover no-repeat`
+                const cover = getPlaylistCover(pl);
+                const art = cover
+                    ? `url('${cover}') center / cover no-repeat`
                     : pl.gradient;
                 card.innerHTML = `
                     <button type="button" class="pl-card-more-btn" aria-label="Playlist options for ${pl.name}">
                         <i data-lucide="more-vertical"></i>
                     </button>
                     <div class="fpl-art" style="background: ${art}">
-                        ${pl.coverUrl ? '' : '<i data-lucide="list-music"></i>'}
+                        ${cover ? '' : '<i data-lucide="list-music"></i>'}
                     </div>
                     <div class="fpl-title">${pl.name}</div>
                     <div class="fpl-sub">${pl.tracks.length} track${pl.tracks.length === 1 ? '' : 's'}</div>
@@ -860,11 +905,9 @@
         const tracks = getFilteredTracks();
         el.trackCountLabel.textContent = `${tracks.length} track${tracks.length === 1 ? '' : 's'}`;
 
-        if (state.activeLibView === 'liked') {
+        if (state.activeView === 'library' && state.activeLibView === 'liked') {
             el.sectionHeading.textContent = 'Liked Songs';
-        } else if (state.activeLibView === 'artists') {
-            el.sectionHeading.textContent = 'Featured Artists & Tracks';
-        } else if (state.activeLibView === 'albums') {
+        } else if (state.activeView === 'library' && state.activeLibView === 'albums') {
             el.sectionHeading.textContent = 'Albums & Soundtracks';
         } else if (state.searchQuery.trim()) {
             el.sectionHeading.textContent = `Search Results for "${state.searchQuery.trim()}"`;
@@ -1692,10 +1735,10 @@
 
         audioEl.addEventListener('ended', playNext);
 
-        // Now Playing show/hide (hidden by default; opens on user click)
-        el.playerTrackTrigger.addEventListener('click', openNowPlaying);
-        el.openNowPlayingBtn.addEventListener('click', toggleNowPlaying);
-        el.closeNowPlayingBtn.addEventListener('click', closeNowPlaying);
+        // Now Playing show/hide (hidden by default; opens when clicking progress bar track trigger)
+        if (el.playerTrackTrigger) el.playerTrackTrigger.addEventListener('click', openNowPlaying);
+        if (el.openNowPlayingBtn) el.openNowPlayingBtn.addEventListener('click', toggleNowPlaying);
+        if (el.closeNowPlayingBtn) el.closeNowPlayingBtn.addEventListener('click', closeNowPlaying);
 
         // Context menu actions
         el.trackContextMenu.querySelectorAll('button[data-action]').forEach((btn) => {
@@ -2092,6 +2135,15 @@
                         }
                         if (Array.isArray(library.recentlyPlayed) && library.recentlyPlayed.length > 0) {
                             localStorage.setItem(RECENTLY_PLAYED_KEY, JSON.stringify(library.recentlyPlayed));
+                        }
+                        if (Array.isArray(library.likedTracks) && library.likedTracks.length > 0) {
+                            const cloudLikedIds = new Set(library.likedTracks.map((t) => t.id));
+                            TRACKS.forEach((t) => {
+                                if (cloudLikedIds.has(t.id)) t.liked = true;
+                            });
+                            renderTracks();
+                            renderHomeDashboard();
+                            updateLikedBadge();
                         }
                     }
                 } else {
