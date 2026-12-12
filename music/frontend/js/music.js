@@ -2258,17 +2258,25 @@
                     const cloudData = await window.ClipOwnCloud.loadUserData(user.uid);
                     if (cloudData) {
                         const { profile, library } = cloudData;
+                        let needsInitialUpload = false;
                         if (profile.preferredLang) {
                             localStorage.setItem(PREFERRED_LANG_KEY, profile.preferredLang);
+                        } else {
+                            needsInitialUpload = true;
                         }
                         if (Array.isArray(library.playlists) && library.playlists.length > 0) {
                             PLAYLISTS = library.playlists;
                             localStorage.setItem(PLAYLISTS_STORAGE_KEY, JSON.stringify(PLAYLISTS));
                             renderPlaylists();
                             renderHomeDashboard();
+                        } else {
+                            needsInitialUpload = true;
                         }
                         if (Array.isArray(library.recentlyPlayed) && library.recentlyPlayed.length > 0) {
                             localStorage.setItem(RECENTLY_PLAYED_KEY, JSON.stringify(library.recentlyPlayed));
+                            renderHomeDashboard();
+                        } else if (getRecentlyPlayed().length > 0) {
+                            needsInitialUpload = true;
                         }
                         if (Array.isArray(library.likedTracks) && library.likedTracks.length > 0) {
                             const cloudLikedIds = new Set(library.likedTracks.map((t) => t.id));
@@ -2278,6 +2286,11 @@
                             renderTracks();
                             renderHomeDashboard();
                             updateLikedBadge();
+                        }
+                        // First-time sign-in / Create Account: upload local playlists, history & prefs to Firestore
+                        if (needsInitialUpload) {
+                            syncPrefsToCloud();
+                            syncLibraryToCloud();
                         }
                     }
                 } else {
