@@ -1108,9 +1108,14 @@
         }, 2200);
     }
 
+    function getEffectiveVolume() {
+        if (window.innerWidth <= 780) return 100;
+        return state.volume;
+    }
+
     function perceptualVolume(vol) {
+        if (window.innerWidth <= 780) return 1;
         const norm = Math.min(1, Math.max(0, Number(vol) / 100));
-        if (window.innerWidth <= 780) return norm;
         return Math.pow(norm, 1.8);
     }
 
@@ -1992,7 +1997,7 @@
                     if (!state.isMuted && typeof state.ytPlayer.unMute === 'function') {
                         state.ytPlayer.unMute();
                     }
-                    state.ytPlayer.setVolume(state.volume);
+                    state.ytPlayer.setVolume(getEffectiveVolume());
                     const targetVid = state.pendingYtTrackId || (getCurrentTrack() && getCurrentTrack().youtubeId);
                     if (targetVid && targetVid !== vid) {
                         if (state.isPlaying) state.ytPlayer.loadVideoById(targetVid);
@@ -2008,7 +2013,7 @@
                             state.ytPlayer.unMute();
                         }
                         if (typeof state.ytPlayer.setVolume === 'function') {
-                            state.ytPlayer.setVolume(state.volume);
+                            state.ytPlayer.setVolume(getEffectiveVolume());
                         }
                         const track = getCurrentTrack();
                         const dur = Math.floor(state.ytPlayer.getDuration() || 0);
