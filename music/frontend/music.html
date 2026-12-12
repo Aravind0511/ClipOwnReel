@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/music.css?v=20261212-1">
+    <link rel="stylesheet" href="static/css/music.css?v=20261212-2">
 </head>
 <body class="music-body">
     <!-- Ambient Background Glow -->
@@ -23,7 +23,7 @@
         <!-- Left Sidebar -->
         <aside class="music-sidebar glass-card" aria-label="Primary Navigation">
             <div class="sidebar-top">
-                <a href="/music" class="music-brand">
+                <button type="button" id="sidebarToggleBrand" class="music-brand" title="Toggle Sidebar" aria-label="Toggle Sidebar">
                     <div class="music-brand-icon" aria-hidden="true">
                         <i data-lucide="play"></i>
                     </div>
@@ -31,7 +31,7 @@
                         <span class="brand-title">ClipOwn <span class="brand-accent">Music</span></span>
                         <span class="brand-domain">music.clipownweb.com</span>
                     </div>
-                </a>
+                </button>
 
                 <a href="/" class="back-downloader-pill" title="Return to ClipOwn Downloader">
                     <span class="back-domain">← clipownweb.com</span>
@@ -93,6 +93,9 @@
         <main class="music-main glass-card">
             <header class="main-topbar">
                 <div class="topbar-nav-arrows">
+                    <button type="button" id="topbarSidebarBtn" class="circle-icon-btn topbar-sidebar-btn hidden" title="Show Sidebar" aria-label="Show Sidebar">
+                        <i data-lucide="panel-left-open"></i>
+                    </button>
                     <button type="button" id="navBackBtn" class="circle-icon-btn" aria-label="Back" title="Back">
                         <i data-lucide="chevron-left"></i>
                     </button>
@@ -123,6 +126,9 @@
                     <a href="/" class="circle-icon-btn mobile-only-btn" title="Downloader" aria-label="Back to Downloader">
                         <i data-lucide="download"></i>
                     </a>
+                    <button type="button" id="musicSettingsBtn" class="circle-icon-btn" title="Music Language Settings" aria-label="Language Settings">
+                        <i data-lucide="settings"></i>
+                    </button>
                     <button type="button" id="openNowPlayingBtn" class="circle-avatar-btn" title="Open Now Playing" aria-label="Toggle Now Playing">
                         CL
                     </button>
@@ -230,6 +236,48 @@
                             <span id="playlistDetailCount" class="section-meta">Drag ⋮⋮ or use ↑↓ to reorder</span>
                         </div>
                         <ul id="playlistTrackList" class="playlist-track-list"></ul>
+                    </div>
+                </section>
+
+                <!-- Home Dashboard (Trending Now + Listen Again + Featured Playlists) -->
+                <section id="homeDashboard" class="home-dashboard" aria-label="Home Highlights">
+                    <div class="home-top-grid">
+                        <div id="homeTrendingCard" class="home-trending-card">
+                            <div class="trending-card-info">
+                                <span class="trending-kicker">TRENDING NOW</span>
+                                <h2 id="homeTrendingTitle" class="trending-title">Endhayya Saami | Ranabaali</h2>
+                                <p id="homeTrendingSub" class="trending-sub">T-Series Telugu • Vijay Deverakonda</p>
+                                <div class="trending-actions">
+                                    <button type="button" id="homeTrendingPlayBtn" class="btn-lib-play">
+                                        <i data-lucide="play"></i>
+                                        <span>Play</span>
+                                    </button>
+                                    <button type="button" id="homeTrendingShuffleBtn" class="btn-lib-new">
+                                        <i data-lucide="shuffle"></i>
+                                        <span>Shuffle</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="homeTrendingArt" class="trending-art">
+                                <i data-lucide="music"></i>
+                            </div>
+                        </div>
+
+                        <div class="listen-again-box">
+                            <div class="home-subhead">
+                                <h2>Listen Again</h2>
+                                <button type="button" id="listenAgainSeeAllBtn" class="see-all-link">See all</button>
+                            </div>
+                            <div id="listenAgainGrid" class="listen-again-grid"></div>
+                        </div>
+                    </div>
+
+                    <div class="featured-playlists-box">
+                        <div class="home-subhead">
+                            <h2>Featured Playlists</h2>
+                            <button type="button" id="featuredPlSeeAllBtn" class="see-all-link">See all</button>
+                        </div>
+                        <div id="featuredPlaylistsRow" class="featured-playlists-row"></div>
                     </div>
                 </section>
 
@@ -414,6 +462,30 @@
         </form>
     </dialog>
 
-    <script src="static/js/music.js?v=20261212-1"></script>
+    <!-- Language Settings Dialog -->
+    <dialog id="musicSettingsDialog" class="music-dialog" aria-labelledby="musicSettingsTitle">
+        <form method="dialog" id="musicSettingsForm" class="dialog-card">
+            <h2 id="musicSettingsTitle">Music Language Preferences</h2>
+            <p class="dialog-desc">Choose or type your preferred language to prioritize those songs on your Home screen.</p>
+            <label for="preferredLangSelect" class="dialog-label">Preferred Language</label>
+            <select id="preferredLangSelect" class="dialog-input">
+                <option value="all">All Languages (Balanced)</option>
+                <option value="tamil">Tamil</option>
+                <option value="hindi">Hindi</option>
+                <option value="telugu">Telugu</option>
+                <option value="malayalam">Malayalam</option>
+                <option value="electronic">Electronic</option>
+                <option value="lofi">Lo-Fi &amp; Chill</option>
+            </select>
+            <label for="customLangInput" class="dialog-label">Or Type Custom Language / Artist Keyword</label>
+            <input type="text" id="customLangInput" class="dialog-input" placeholder="e.g. Kannada, Punjabi, Anirudh..." maxlength="40">
+            <div class="dialog-actions">
+                <button type="button" id="cancelSettingsBtn" class="btn-dialog-cancel">Cancel</button>
+                <button type="submit" class="btn-dialog-save">Apply</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="static/js/music.js?v=20261212-2"></script>
 </body>
 </html>

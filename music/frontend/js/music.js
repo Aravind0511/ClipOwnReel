@@ -144,6 +144,7 @@
     };
 
     const SEARCH_HISTORY_KEY = 'clipown_music_search_history';
+    const PREFERRED_LANG_KEY = 'clipown_music_preferred_lang';
     const KEYWORD_SUGGESTIONS = [
         'Anirudh Tamil Hits',
         'A.R. Rahman Tamil',
@@ -168,6 +169,24 @@
         searchRecHeading: document.getElementById('searchRecHeading'),
         clearSearchHistoryBtn: document.getElementById('clearSearchHistoryBtn'),
         mobileSearchBtn: document.getElementById('mobileSearchBtn'),
+        sidebarToggleBrand: document.getElementById('sidebarToggleBrand'),
+        topbarSidebarBtn: document.getElementById('topbarSidebarBtn'),
+        musicSettingsBtn: document.getElementById('musicSettingsBtn'),
+        musicSettingsDialog: document.getElementById('musicSettingsDialog'),
+        musicSettingsForm: document.getElementById('musicSettingsForm'),
+        preferredLangSelect: document.getElementById('preferredLangSelect'),
+        customLangInput: document.getElementById('customLangInput'),
+        cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
+        homeDashboard: document.getElementById('homeDashboard'),
+        homeTrendingTitle: document.getElementById('homeTrendingTitle'),
+        homeTrendingSub: document.getElementById('homeTrendingSub'),
+        homeTrendingArt: document.getElementById('homeTrendingArt'),
+        homeTrendingPlayBtn: document.getElementById('homeTrendingPlayBtn'),
+        homeTrendingShuffleBtn: document.getElementById('homeTrendingShuffleBtn'),
+        listenAgainGrid: document.getElementById('listenAgainGrid'),
+        featuredPlaylistsRow: document.getElementById('featuredPlaylistsRow'),
+        listenAgainSeeAllBtn: document.getElementById('listenAgainSeeAllBtn'),
+        featuredPlSeeAllBtn: document.getElementById('featuredPlSeeAllBtn'),
         mobileLibraryBtn: document.getElementById('mobileLibraryBtn'),
         openLibraryViewBtn: document.getElementById('openLibraryViewBtn'),
         libraryViewPanel: document.getElementById('libraryViewPanel'),
@@ -639,7 +658,73 @@
         }
     }
 
+    function renderHomeDashboard() {
+        if (!el.homeDashboard) return;
+        const showHome = state.activeView === 'home' && !state.searchQuery.trim();
+        el.homeDashboard.classList.toggle('hidden', !showHome);
+        if (!showHome) return;
+
+        const lead = TRACKS[0];
+        if (lead) {
+            el.homeTrendingTitle.textContent = lead.title;
+            el.homeTrendingSub.textContent = `${lead.artist} • ${lead.langLabel}`;
+            el.homeTrendingArt.style.background = lead.artworkUrl
+                ? `url('${lead.artworkUrl}') center / cover no-repeat`
+                : lead.gradient;
+            el.homeTrendingArt.innerHTML = lead.artworkUrl ? '' : '<i data-lucide="music"></i>';
+        }
+
+        if (el.listenAgainGrid) {
+            el.listenAgainGrid.innerHTML = '';
+            TRACKS.slice(0, 6).forEach((t) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'listen-again-card';
+                const art = t.artworkUrl
+                    ? `url('${t.artworkUrl}') center / cover no-repeat`
+                    : t.gradient;
+                btn.innerHTML = `
+                    <div class="la-thumb" style="background: ${art}">
+                        ${t.artworkUrl ? '' : '<i data-lucide="play"></i>'}
+                    </div>
+                    <div class="la-meta">
+                        <div class="la-title">${t.title}</div>
+                        <div class="la-sub">${t.artist}</div>
+                    </div>
+                `;
+                btn.addEventListener('click', () => selectTrack(t.id, true));
+                el.listenAgainGrid.appendChild(btn);
+            });
+        }
+
+        if (el.featuredPlaylistsRow) {
+            el.featuredPlaylistsRow.innerHTML = '';
+            PLAYLISTS.forEach((pl) => {
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'featured-pl-card';
+                const art = pl.coverUrl
+                    ? `url('${pl.coverUrl}') center / cover no-repeat`
+                    : pl.gradient;
+                card.innerHTML = `
+                    <div class="fpl-art" style="background: ${art}">
+                        ${pl.coverUrl ? '' : '<i data-lucide="list-music"></i>'}
+                    </div>
+                    <div class="fpl-title">${pl.name}</div>
+                    <div class="fpl-sub">${pl.tracks.length} track${pl.tracks.length === 1 ? '' : 's'}</div>
+                `;
+                card.addEventListener('click', () => {
+                    state.activePlaylistId = pl.id;
+                    applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
+                });
+                el.featuredPlaylistsRow.appendChild(card);
+            });
+        }
+        refreshIcons();
+    }
+
     function renderTracks() {
+        renderHomeDashboard();
         const tracks = getFilteredTracks();
         el.trackCountLabel.textContent = `${tracks.length} track${tracks.length === 1 ? '' : 's'}`;
 
@@ -1022,7 +1107,17 @@
     }
 
     async function loadFeed(category) {
-        const lang = category || 'all';
+        let lang = category || 'all';
+        const pref = (localStorage.getItem(PREFERRED_LANG_KEY) || '').trim();
+        // When on Home/All, prioritize user's preferred language from Settings
+        if (lang === 'all' && pref && pref !== 'all') {
+            if (ITUNES_FALLBACK_TERMS[pref.toLowerCase()]) {
+                lang = pref.toLowerCase();
+            } else {
+                await runRemoteSearch(`${pref} songs`);
+                return;
+            }
+        }
         try {
             const resp = await fetch(`${API_BASE}/api/music/feed?lang=${encodeURIComponent(lang)}`);
             if (resp.ok) {
@@ -1083,6 +1178,68 @@
     }
 
     function bindEvents() {
+        // Sidebar hide/show toggle (top-left ClipOwn Music brand)
+        const toggleSidebar = () => {
+            const collapsed = el.shell.classList.toggle('sidebar-collapsed');
+            if (el.topbarSidebarBtn) el.topbarSidebarBtn.classList.toggle('hidden', !collapsed);
+        };
+        if (el.sidebarToggleBrand) el.sidebarToggleBrand.addEventListener('click', toggleSidebar);
+        if (el.topbarSidebarBtn) el.topbarSidebarBtn.addEventListener('click', toggleSidebar);
+
+        // Home Dashboard actions
+        if (el.homeTrendingPlayBtn) {
+            el.homeTrendingPlayBtn.addEventListener('click', () => {
+                if (TRACKS.length > 0) selectTrack(TRACKS[0].id, true);
+            });
+        }
+        if (el.homeTrendingShuffleBtn) {
+            el.homeTrendingShuffleBtn.addEventListener('click', () => {
+                if (TRACKS.length > 0) {
+                    const pick = TRACKS[Math.floor(Math.random() * TRACKS.length)];
+                    selectTrack(pick.id, true);
+                }
+            });
+        }
+        if (el.featuredPlSeeAllBtn) {
+            el.featuredPlSeeAllBtn.addEventListener('click', () => {
+                state.activePlaylistId = null;
+                applyNavSnapshot({ view: 'library', libView: 'playlists', category: state.activeCategory }, true);
+            });
+        }
+        if (el.listenAgainSeeAllBtn) {
+            el.listenAgainSeeAllBtn.addEventListener('click', () => {
+                el.trackList.scrollIntoView({ behavior: 'smooth' });
+            });
+        }
+
+        // Language Settings Dialog
+        if (el.musicSettingsBtn && el.musicSettingsDialog) {
+            el.musicSettingsBtn.addEventListener('click', () => {
+                const saved = localStorage.getItem(PREFERRED_LANG_KEY) || 'all';
+                if (ITUNES_FALLBACK_TERMS[saved] || saved === 'all') {
+                    el.preferredLangSelect.value = saved;
+                    el.customLangInput.value = '';
+                } else {
+                    el.preferredLangSelect.value = 'all';
+                    el.customLangInput.value = saved;
+                }
+                el.musicSettingsDialog.showModal();
+            });
+            el.cancelSettingsBtn.addEventListener('click', () => el.musicSettingsDialog.close());
+            el.musicSettingsForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const custom = el.customLangInput.value.trim();
+                const chosen = custom || el.preferredLangSelect.value || 'all';
+                try {
+                    localStorage.setItem(PREFERRED_LANG_KEY, chosen);
+                } catch {
+                    // Ignore
+                }
+                el.musicSettingsDialog.close();
+                loadFeed('all');
+            });
+        }
+
         // Sidebar top nav
         document.querySelectorAll('.sidebar-nav-item').forEach((btn) => {
             btn.addEventListener('click', () => {
