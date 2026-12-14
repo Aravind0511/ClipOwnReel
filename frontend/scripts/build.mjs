@@ -79,18 +79,33 @@ function build() {
   const configScript = `// Auto-generated at build time by scripts/build.mjs\nwindow.__CLIPOWN_CONFIG__ = Object.freeze(${JSON.stringify(configPayload, null, 2)});\n`;
   fs.writeFileSync(path.join(DIST_DIR, 'config.js'), configScript, 'utf8');
 
-  // 4. Process index.html & music.html and ensure config.js loads before page scripts
-  const indexSrc = path.join(SRC_DIR, 'index.html');
-  let html = fs.readFileSync(indexSrc, 'utf8');
-  const appScriptPattern = /(<script\s+src=["']static\/js\/app\.js[^"']*["']><\/script>)/i;
-  if (!appScriptPattern.test(html)) {
-    throw new Error('Could not locate static/js/app.js script tag in src/index.html');
+  // 4. Process HTML pages and ensure config.js loads before page scripts
+  const htmlPages = ['index.html', 'reels.html', 'youtube.html', 'products.html', 'tools.html'];
+  for (const page of htmlPages) {
+    const srcPath = path.join(SRC_DIR, page);
+    if (!fs.existsSync(srcPath)) {
+      throw new Error(`Missing source HTML page: src/${page}`);
+    }
+    let html = fs.readFileSync(srcPath, 'utf8');
+    if (!html.includes('config.js')) {
+      html = html.replace('</body>', '    <script src="config.js"></script>\n</body>');
+    }
+    // Ensure config.js is loaded before app.js / home.js / youtube.js
+    html = html.replace(
+      /(<script\s+src=["']static\/js\/(?:app|home|youtube|shared-nav)\.js[^"']*["']><\/script>)/i,
+      (match) => (html.includes('<script src="config.js"></script>\n    ' + match) ? match : `<script src="config.js"></script>\n    ${match}`)
+    );
+    // Deduplicate config.js if both matched
+    const cfgMatches = html.match(/<script src="config\.js"><\/script>/g) || [];
+    if (cfgMatches.length > 1) {
+      let seen = false;
+      html = html.replace(/<script src="config\.js"><\/script>\s*/g, (m) => {
+        if (!seen) { seen = true; return m; }
+        return '';
+      });
+    }
+    fs.writeFileSync(path.join(DIST_DIR, page), html, 'utf8');
   }
-  html = html.replace(
-    appScriptPattern,
-    '<script src="config.js"></script>\n    $1'
-  );
-  fs.writeFileSync(path.join(DIST_DIR, 'index.html'), html, 'utf8');
 
   const musicSrc = path.join(MUSIC_FRONTEND_DIR, 'music.html');
   if (fs.existsSync(musicSrc)) {
@@ -108,13 +123,24 @@ function build() {
   // 5. Verify required output assets exist in dist/
   const requiredOutputs = [
     'index.html',
+    'reels.html',
+    'youtube.html',
+    'products.html',
+    'tools.html',
     'music.html',
     'config.js',
     'favicon.ico',
     'favicon.png',
     'static/css/styles.css',
+    'static/css/shared-nav.css',
+    'static/css/home.css',
+    'static/css/youtube.css',
     'static/css/music.css',
     'static/js/app.js',
+    'static/js/home.js',
+    'static/js/youtube.js',
+    'static/js/url-detector.js',
+    'static/js/shared-nav.js',
     'static/js/music.js',
     'static/js/jszip.min.js',
     'static/images/clipown-logo.jpg',

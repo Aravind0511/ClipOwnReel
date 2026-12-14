@@ -12,7 +12,6 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 import requests
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger("clipown.music")
 
@@ -282,15 +281,6 @@ async def get_music_feed(
             logger.warning("YouTube API feed failed (%s), falling back: %s", lang_key, exc)
 
     try:
-        tracks = _fetch_ytdlp_search(f"{query_term} official audio song", lang_key, max_results=12)
-        if tracks:
-            payload = {"provider": "ytdlp_full", "lang": lang_key, "tracks": tracks}
-            _set_cached(cache_key, payload)
-            return {"cached": False, **payload}
-    except Exception as exc:
-        logger.warning("yt-dlp feed failed (%s), falling back to iTunes IN: %s", lang_key, exc)
-
-    try:
         if lang_key == "all":
             # Mix real Tamil, Hindi, Telugu, Malayalam tracks
             combined: List[Dict[str, Any]] = []
@@ -333,15 +323,6 @@ async def search_music(
             logger.warning("YouTube API search failed, falling back: %s", exc)
 
     try:
-        tracks = _fetch_ytdlp_search(f"{clean_q} song", lang_key, max_results=12)
-        if tracks:
-            payload = {"provider": "ytdlp_full", "query": clean_q, "tracks": tracks}
-            _set_cached(cache_key, payload)
-            return {"cached": False, **payload}
-    except Exception as exc:
-        logger.warning("yt-dlp search failed, falling back to iTunes IN: %s", exc)
-
-    try:
         tracks = _fetch_itunes_tracks(clean_q, lang_key, limit=15)
         payload = {"provider": "itunes_in_fallback", "query": clean_q, "tracks": tracks}
         _set_cached(cache_key, payload)
@@ -355,41 +336,8 @@ async def search_music(
 async def stream_music_audio(
     video_id: str = Query(..., min_length=6, max_length=32, description="YouTube video ID"),
 ):
-    """Fallback audio stream proxy when YouTube IFrame embedding is blocked (Error 101/150)."""
-    import yt_dlp
-
-    if not re.match(r"^[A-Za-z0-9_-]+$", video_id):
-        raise HTTPException(status_code=400, detail="Invalid video_id")
-
-    cache_key = f"stream_url:{video_id}"
-    stream_info = _get_cached(cache_key, 1800)
-
-    if not stream_info:
-        ydl_opts = {
-            "quiet": True,
-            "no_warnings": True,
-            "format": "bestaudio[ext=m4a]/bestaudio/best",
-            "noplaylist": True,
-            "socket_timeout": 10,
-        }
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
-                stream_url = info.get("url")
-                mime = "audio/mp4" if (info.get("ext") == "m4a") else "audio/webm"
-                if not stream_url:
-                    raise ValueError("No audio stream URL")
-                stream_info = {"url": stream_url, "mime": mime}
-                _set_cached(cache_key, stream_info)
-        except Exception as exc:
-            logger.warning("yt-dlp stream extraction failed for %s: %s", video_id, exc)
-            raise HTTPException(status_code=502, detail="Unable to extract audio stream.")
-
-    def _iter_chunks():
-        with requests.get(stream_info["url"], stream=True, timeout=20) as r:
-            r.raise_for_status()
-            for chunk in r.iter_content(chunk_size=65536):
-                if chunk:
-                    yield chunk
-
-    return StreamingResponse(_iter_chunks(), media_type=stream_info["mime"])
+    """Disabled: YouTube playback uses the official YouTube IFrame Player API only."""
+    raise HTTPException(
+        status_code=410,
+        detail="YouTube audio stream extraction is disabled. Use the official YouTube IFrame Player API.",
+    )

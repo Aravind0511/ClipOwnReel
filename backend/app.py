@@ -279,10 +279,17 @@ ensure_ffmpeg()
 
 app = FastAPI(
     title="ClipOwn API",
-    description="Modern Instagram Video & Reel Downloader API",
+    description="ClipOwn Multi-Product Media Platform API (Reels, YouTube, Music)",
     version="1.2.4",
     debug=False,
 )
+
+# Mount ClipOwn Platform Detection & YouTube API routers
+from routes.platform import router as platform_router
+from routes.youtube import router as youtube_router
+
+app.include_router(platform_router)
+app.include_router(youtube_router)
 
 # Mount ClipOwn Music API router (works both in standalone backend/ Docker and repo root)
 try:

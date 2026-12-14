@@ -5,8 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Privacy Policy | ClipOwn</title>
   <meta name="description" content="Privacy Policy explaining how ClipOwn processes URLs, optional session cookies, and server logs.">
-  <link rel="canonical" href="https://clipown.web.app/legal/privacy">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://clipownweb.com/legal/privacy">
   <link rel="icon" type="image/png" href="/static/images/favicon.png?v=2">
+  <link rel="apple-touch-icon" href="/static/images/favicon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ClipOwn">
+  <meta property="og:title" content="Privacy Policy | ClipOwn">
+  <meta property="og:description" content="Privacy Policy explaining how ClipOwn processes URLs, optional session cookies, and server logs.">
+  <meta property="og:url" content="https://clipownweb.com/legal/privacy">
+  <meta property="og:image" content="https://clipownweb.com/static/images/clipown-logo.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "ClipOwn", "item": "https://clipownweb.com/" },
+      { "@type": "ListItem", "position": 2, "name": "Privacy Policy", "item": "https://clipownweb.com/legal/privacy" }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -16,7 +34,7 @@
   <header class="legal-header">
     <div class="legal-header-inner">
       <a href="/" class="legal-brand">
-        <img src="/static/images/clipown-logo.jpg" alt="ClipOwn Logo">
+        <img src="/static/images/clipown-logo.jpg" alt="ClipOwn Logo" width="32" height="32">
         <span>Clip<span class="gradient-text">Own</span></span>
       </a>
       <a href="/" class="back-home-btn">← Back to ClipOwn</a>
@@ -55,22 +73,27 @@
       </ul>
 
       <h2>2. Cookies and Analytics</h2>
-      <p>ClipOwn does not currently use third-party advertising networks or analytics trackers. Please see our <a href="/legal/cookies">Cookie Policy</a> for details on browser storage.</p>
+      <p>ClipOwn uses <strong>Firebase Analytics / Google Analytics 4 (GA4)</strong> to understand aggregated website traffic, country/city-level audience distribution, device/browser categories, and non-sensitive feature usage (such as download attempts, completions, and failure categories). ClipOwn does <strong>not</strong> transmit submitted URLs, usernames, video titles, or session cookies to Google Analytics, and advertising personalization is disabled. Please see our <a href="/legal/cookies">Cookie Policy</a> for details.</p>
 
       <h2>3. How Information Is Processed</h2>
       <p>Submitted URLs are processed synchronously in ephemeral container memory/temporary storage (<code>/tmp</code>) to extract, mux, trim, or stream media directly to your browser. Temporary files are deleted immediately after the request completes.</p>
 
       <h2>4. Data Sharing and Infrastructure Providers</h2>
-      <p>ClipOwn runs on <strong>Google Firebase Hosting</strong> (frontend) and <strong>Google Cloud Run</strong> (backend). We do not sell or rent user data. Infrastructure providers process network requests in accordance with their standard cloud security and privacy terms.</p>
+      <p>ClipOwn runs on <strong>Google Firebase Hosting</strong> (frontend) and <strong>Google Cloud Run</strong> (backend), using <strong>Google Cloud</strong> (Google Cloud Logging) as its logging infrastructure provider. We do not sell or rent user data. Infrastructure providers process network requests in accordance with their standard cloud security and privacy terms. Within Google Cloud Logging, Observability Analytics and BigQuery analysis are disabled on our logging buckets (though standard operational and audit logging remains active as described below).</p>
 
       <h2>5. Data Security Measures</h2>
       <p>All traffic between your browser, Firebase Hosting, and Google Cloud Run is encrypted in transit via HTTPS. Our backend enforces strict URL validation, SSRF protections, and stateless per-request cookie handling.</p>
 
       <h2>6. Data Retention</h2>
-      <p>Downloaded media files are not permanently stored. Cloud infrastructure logs are retained according to Google Cloud Logging configuration. See our <a href="/legal/data-retention">Data Retention and Deletion Policy</a> for full details.</p>
+      <p>ClipOwn does not permanently store downloaded media files or submitted URLs. Operational and security logs are retained in Google Cloud Logging (<code>global</code> region) according to the configured bucket policies:</p>
+      <ul>
+        <li><strong>General logs (<code>_Default</code> bucket):</strong> Standard operational and request logs routed to Google Cloud Logging's <code>_Default</code> bucket have a configured retention period of <strong>30 days</strong>.</li>
+        <li><strong>Audit logs (<code>_Required</code> bucket):</strong> Platform and security audit logs routed to Google Cloud Logging's <code>_Required</code> bucket have a configured retention period of <strong>400 days</strong>.</li>
+      </ul>
+      <p>These retention periods apply specifically to the respective Google Cloud Logging buckets and do not necessarily apply to every category of personal information processed by ClipOwn (for example, temporary media files in ephemeral memory are deleted immediately after request completion, while aggregated analytics data is governed by Google Analytics retention settings). See our <a href="/legal/data-retention">Data Retention and Deletion Policy</a> for full details.</p>
 
       <h2>7. Your Rights and Contact</h2>
-      <p>Subject to applicable Indian data-protection law (including the Digital Personal Data Protection Act, 2023, where applicable), you may contact us regarding privacy questions or requests at <a href="mailto:aravindvjm2004@gmail.com?subject=%5BClipOwn%20Privacy%5D%20Privacy%20Request">aravindvjm2004@gmail.com</a> (please include <strong>[Privacy]</strong> in the subject line) or via our <a href="/legal/grievance">Contact &amp; Grievance Policy</a>.</p>
+      <p>Subject to applicable Indian data-protection law (including the Digital Personal Data Protection Act, 2023, where applicable), you may contact us regarding privacy questions or requests at <a href="mailto:clipown.official@gmail.com?subject=%5BClipOwn%20Privacy%5D%20Privacy%20Request">clipown.official@gmail.com</a> (please include <strong>[Privacy]</strong> in the subject line) or via our <a href="/legal/grievance">Contact &amp; Grievance Policy</a>.</p>
     </article>
   </main>
 

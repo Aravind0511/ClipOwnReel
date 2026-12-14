@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClipOwn YouTube – Official Video Discovery, Preview &amp; Local Media Tools</title>
+    <meta name="description" content="Discover and preview YouTube videos using the official YouTube Data API v3 and IFrame Player API, plus trim your own authorized local media files.">
+    <link rel="canonical" href="https://clipownweb.com/youtube">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="ClipOwn YouTube – Official Video Preview & Media Tools">
+    <meta property="og:description" content="Discover and preview YouTube videos with official embedded playback and trim your own authorized local media files.">
+    <meta property="og:url" content="https://clipownweb.com/youtube">
+    <meta property="og:image" content="static/images/clipown-logo.jpg">
+    <link rel="icon" type="image/png" href="static/images/favicon.png?v=2">
+    <link rel="shortcut icon" href="static/images/favicon.ico?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="static/css/shared-nav.css">
+    <link rel="stylesheet" href="static/css/youtube.css">
+</head>
+<body class="yt-body">
+    <!-- Shared Navigation Header -->
+    <header class="co-header">
+        <div class="co-nav-inner">
+            <a href="/" class="co-brand">
+                <div class="co-brand-logo-wrap">
+                    <img src="static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="co-brand-logo-img">
+                </div>
+                <span class="co-brand-text">Clip<span class="co-brand-gradient">Own</span></span>
+            </a>
+
+            <nav class="co-nav" aria-label="Primary">
+                <ul id="coNavList" class="co-nav-list is-collapsed">
+                    <li><a href="/" class="co-nav-link" data-route="/">Home</a></li>
+                    <li class="co-nav-dropdown">
+                        <button type="button" id="coProductsTrigger" class="co-dropdown-trigger" aria-expanded="false" aria-controls="coProductsMenu">
+                            <span>Products</span>
+                            <i data-lucide="chevron-down" class="co-dropdown-chevron" aria-hidden="true"></i>
+                        </button>
+                        <ul id="coProductsMenu" class="co-products-dropdown" hidden>
+                            <li>
+                                <a href="/reels" class="co-product-item" data-route="/reels">
+                                    <span class="co-product-icon co-icon-reels" aria-hidden="true"><i data-lucide="film"></i></span>
+                                    <span class="co-product-meta">
+                                        <span class="co-product-title-row">
+                                            <span class="co-product-name">ClipOwn Reels</span>
+                                            <span class="co-status-pill co-status-available">Available</span>
+                                        </span>
+                                        <span class="co-product-desc">Instagram Reels, videos, posts &amp; carousels</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="/youtube" class="co-product-item" data-route="/youtube">
+                                    <span class="co-product-icon co-icon-youtube" aria-hidden="true"><i data-lucide="youtube"></i></span>
+                                    <span class="co-product-meta">
+                                        <span class="co-product-title-row">
+                                            <span class="co-product-name">ClipOwn YouTube</span>
+                                            <span class="co-status-pill co-status-available">Available</span>
+                                        </span>
+                                        <span class="co-product-desc">Official video preview &amp; local media tools</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="/music" class="co-product-item" data-route="/music">
+                                    <span class="co-product-icon co-icon-music" aria-hidden="true"><i data-lucide="music"></i></span>
+                                    <span class="co-product-meta">
+                                        <span class="co-product-title-row">
+                                            <span class="co-product-name">ClipOwn Music</span>
+                                            <span class="co-status-pill co-status-available">Available</span>
+                                        </span>
+                                        <span class="co-product-desc">Music discovery, playlists &amp; streaming</span>
+                                    </span>
+                                </a>
+                            </li>
+                            <li><hr class="co-dropdown-divider" aria-hidden="true"></li>
+                            <li>
+                                <a href="/products" class="co-product-item" data-route="/products">
+                                    <span class="co-product-icon co-icon-all" aria-hidden="true"><i data-lucide="layout-grid"></i></span>
+                                    <span class="co-product-meta">
+                                        <span class="co-product-title-row">
+                                            <span class="co-product-name">Explore All Products</span>
+                                        </span>
+                                        <span class="co-product-desc">Browse every ClipOwn app and utility</span>
+                                    </span>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li><a href="/tools" class="co-nav-link" data-route="/tools">Tools</a></li>
+                    <li><a href="/#features" class="co-nav-link">Features</a></li>
+                    <li><a href="/#faq" class="co-nav-link">FAQ</a></li>
+                    <li><a href="/products" class="co-nav-link" data-route="/products">Dashboard</a></li>
+                </ul>
+
+                <div class="co-nav-actions">
+                    <button type="button" id="coMobileToggle" class="co-mobile-toggle" aria-expanded="false" aria-controls="coNavList" aria-label="Toggle navigation menu">
+                        <i data-lucide="menu" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main class="yt-container">
+        <section class="yt-hero">
+            <div class="yt-badge">
+                <i data-lucide="youtube" aria-hidden="true"></i>
+                <span>ClipOwn YouTube • Official Player &amp; Metadata</span>
+            </div>
+            <h1 class="yt-title">ClipOwn <span class="yt-gradient">YouTube</span></h1>
+            <p class="yt-subtitle">Discover and preview YouTube videos with a collection of useful media tools.</p>
+
+            <div class="yt-card">
+                <form id="ytForm" class="yt-form" novalidate>
+                    <div class="yt-input-wrap">
+                        <i data-lucide="link-2" aria-hidden="true"></i>
+                        <input
+                            type="text"
+                            id="ytUrlInput"
+                            class="yt-input"
+                            placeholder="Paste YouTube link (watch?v=, youtu.be/, shorts/, live/, embed/)"
+                            aria-label="YouTube URL"
+                            autocomplete="off"
+                            spellcheck="false"
+                        >
+                        <button type="button" id="ytClearBtn" class="yt-btn-secondary" title="Clear input" hidden>
+                            <i data-lucide="x" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" id="ytPasteBtn" class="yt-btn-secondary" title="Paste from clipboard">
+                            <i data-lucide="clipboard" aria-hidden="true"></i>
+                            <span>Paste</span>
+                        </button>
+                    </div>
+                    <button type="submit" id="ytPreviewBtn" class="yt-btn-primary">
+                        <i data-lucide="play" aria-hidden="true"></i>
+                        <span>Preview</span>
+                    </button>
+                </form>
+
+                <div id="ytStatusBanner" class="yt-status-banner" role="status" aria-live="polite" hidden></div>
+
+                <!-- Official Embedded Player + Video Info Panel -->
+                <div id="ytWorkspace" class="yt-workspace" hidden>
+                    <div class="yt-player-frame">
+                        <div id="ytOfficialPlayer"></div>
+                    </div>
+
+                    <div class="yt-info-panel">
+                        <div class="yt-thumb-row">
+                            <img id="ytThumb" src="" alt="YouTube Video Thumbnail" class="yt-thumb">
+                            <div>
+                                <h2 id="ytVideoTitle" class="yt-video-title">Video Title</h2>
+                                <p id="ytChannelName" class="yt-channel-name">Channel Name</p>
+                            </div>
+                        </div>
+
+                        <div class="yt-meta-pills">
+                            <span id="ytDurationBadge" class="yt-meta-pill">Duration: --</span>
+                            <span id="ytVideoIdBadge" class="yt-meta-pill">ID: --</span>
+                            <span id="ytDateBadge" class="yt-meta-pill">Published: --</span>
+                        </div>
+
+                        <p id="ytDescription" class="yt-description"></p>
+
+                        <div class="yt-compliance-box">
+                            <strong>Policy &amp; Playback Notice:</strong> YouTube videos are played via the official YouTube IFrame Player API. YouTube media cannot be extracted or downloaded. To trim and export your own authorized media, use the Local Media Trimmer below.
+                        </div>
+
+                        <a id="ytOriginalLink" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" class="yt-btn-secondary">
+                            <i data-lucide="external-link" aria-hidden="true"></i>
+                            <span>Watch on YouTube</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Authorized Local Media Trimmer -->
+        <section class="yt-trimmer-section">
+            <div class="yt-card">
+                <div class="yt-trimmer-header">
+                    <div>
+                        <h2>Authorized Local Media Trimmer</h2>
+                        <p class="yt-channel-name">Upload your own video or audio file to preview, trim, and export MP4 or MP3 via FFmpeg.</p>
+                    </div>
+                </div>
+
+                <div class="yt-trimmer-grid">
+                    <div>
+                        <label for="ytLocalFileInput" class="yt-upload-zone">
+                            <i data-lucide="upload-cloud" aria-hidden="true"></i>
+                            <strong id="ytLocalFileLabel">Choose a local video or audio file (max 50 MB)</strong>
+                            <span class="yt-channel-name">Supported: MP4, WebM, MOV, MP3, WAV, M4A</span>
+                            <input type="file" id="ytLocalFileInput" accept="video/*,audio/*,.mp4,.webm,.mov,.mp3,.wav,.m4a" hidden>
+                        </label>
+                        <video id="ytLocalVideo" class="yt-local-preview" controls hidden></video>
+                        <audio id="ytLocalAudio" class="yt-local-preview" controls hidden></audio>
+                    </div>
+
+                    <div class="yt-trim-controls">
+                        <div class="yt-time-row">
+                            <div class="yt-field">
+                                <label for="ytTrimStart">Start Time (seconds)</label>
+                                <input type="number" id="ytTrimStart" min="0" step="0.1" value="0">
+                            </div>
+                            <div class="yt-field">
+                                <label for="ytTrimEnd">End Time (seconds)</label>
+                                <input type="number" id="ytTrimEnd" min="1" step="0.1" value="10">
+                            </div>
+                        </div>
+
+                        <div class="yt-presets">
+                            <button type="button" class="yt-preset-btn" data-seconds="5">5s clip</button>
+                            <button type="button" class="yt-preset-btn" data-seconds="10">10s clip</button>
+                            <button type="button" class="yt-preset-btn" data-seconds="15">15s clip</button>
+                            <button type="button" class="yt-preset-btn" data-seconds="30">30s clip</button>
+                        </div>
+
+                        <div class="yt-field">
+                            <label for="ytTrimFormat">Export Format</label>
+                            <select id="ytTrimFormat">
+                                <option value="mp4">MP4 Video</option>
+                                <option value="mp3">MP3 Audio</option>
+                            </select>
+                        </div>
+
+                        <div class="yt-trim-actions">
+                            <button type="button" id="ytTrimExportBtn" class="yt-btn-primary">
+                                <i data-lucide="scissors" aria-hidden="true"></i>
+                                <span>Trim &amp; Export</span>
+                            </button>
+                            <button type="button" id="ytTrimCancelBtn" class="yt-btn-secondary" hidden>Cancel</button>
+                        </div>
+
+                        <div id="ytTrimProgressWrap" class="yt-progress-wrap" hidden>
+                            <span id="ytTrimProgressText" class="yt-channel-name">Processing...</span>
+                            <div class="yt-progress-track">
+                                <div id="ytTrimProgressFill" class="yt-progress-fill"></div>
+                            </div>
+                        </div>
+
+                        <div id="ytTrimStatusBanner" class="yt-status-banner" role="status" aria-live="polite" hidden></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Shared Footer -->
+    <footer class="co-footer">
+        <div class="co-footer-inner">
+            <div class="co-footer-grid">
+                <div class="co-footer-brand">
+                    <a href="/" class="co-brand">
+                        <div class="co-brand-logo-wrap">
+                            <img src="static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="co-brand-logo-img">
+                        </div>
+                        <span class="co-brand-text">Clip<span class="co-brand-gradient">Own</span></span>
+                    </a>
+                    <p>Unified multi-product media platform for Instagram downloads, official YouTube discovery, music streaming, and local media utilities.</p>
+                </div>
+                <div class="co-footer-col">
+                    <h4>Products</h4>
+                    <ul>
+                        <li><a href="/reels">ClipOwn Reels</a></li>
+                        <li><a href="/youtube">ClipOwn YouTube</a></li>
+                        <li><a href="/music">ClipOwn Music</a></li>
+                        <li><a href="/products">All Products</a></li>
+                    </ul>
+                </div>
+                <div class="co-footer-col">
+                    <h4>Utilities</h4>
+                    <ul>
+                        <li><a href="/tools">ClipOwn Tools</a></li>
+                        <li><a href="/tools#pdf">PDF Converter</a></li>
+                        <li><a href="/tools#compressor">Media Compressor</a></li>
+                    </ul>
+                </div>
+                <div class="co-footer-col">
+                    <h4>Legal</h4>
+                    <ul>
+                        <li><a href="/legal/privacy">Privacy Policy</a></li>
+                        <li><a href="/legal/terms">Terms of Service</a></li>
+                        <li><a href="/legal/copyright">Copyright &amp; DMCA</a></li>
+                        <li><a href="/legal/acceptable-use">Acceptable Use</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="co-footer-bottom">
+                <span>&copy; 2026 ClipOwn. All rights reserved.</span>
+                <span>Built for compliant, high-speed media workflows.</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="static/js/url-detector.js"></script>
+    <script src="static/js/shared-nav.js"></script>
+    <script src="static/js/youtube.js"></script>
+</body>
+</html>

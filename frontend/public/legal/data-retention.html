@@ -5,8 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Data Retention &amp; Deletion Policy | ClipOwn</title>
   <meta name="description" content="Data Retention and Deletion Policy describing ephemeral media processing and log retention on ClipOwn.">
-  <link rel="canonical" href="https://clipown.web.app/legal/data-retention">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://clipownweb.com/legal/data-retention">
   <link rel="icon" type="image/png" href="/static/images/favicon.png?v=2">
+  <link rel="apple-touch-icon" href="/static/images/favicon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ClipOwn">
+  <meta property="og:title" content="Data Retention &amp; Deletion Policy | ClipOwn">
+  <meta property="og:description" content="Data Retention and Deletion Policy describing ephemeral media processing and log retention on ClipOwn.">
+  <meta property="og:url" content="https://clipownweb.com/legal/data-retention">
+  <meta property="og:image" content="https://clipownweb.com/static/images/clipown-logo.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "ClipOwn", "item": "https://clipownweb.com/" },
+      { "@type": "ListItem", "position": 2, "name": "Data Retention and Deletion Policy", "item": "https://clipownweb.com/legal/data-retention" }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -16,7 +34,7 @@
   <header class="legal-header">
     <div class="legal-header-inner">
       <a href="/" class="legal-brand">
-        <img src="/static/images/clipown-logo.jpg" alt="ClipOwn Logo">
+        <img src="/static/images/clipown-logo.jpg" alt="ClipOwn Logo" width="32" height="32">
         <span>Clip<span class="gradient-text">Own</span></span>
       </a>
       <a href="/" class="back-home-btn">← Back to ClipOwn</a>
@@ -53,13 +71,18 @@
       <p>Submitted URLs are processed in memory for the duration of the request and are not stored in any database. Optional Instagram cookies (<code>X-IG-Cookie</code>) are stored only in your browser's <code>localStorage</code> and are never persisted on the server.</p>
 
       <h2>3. Server Logs</h2>
-      <p>Google Cloud Run and Firebase Hosting generate standard operational request logs. Retention of cloud logs is governed by your Google Cloud Logging retention settings (<strong>[OWNER_CONFIRMATION_REQUIRED: Specify configured Cloud Logging retention period, e.g., 30 days]</strong>).</p>
+      <p>Google Cloud Run and Firebase Hosting generate operational and audit logs managed through Google Cloud Logging (<code>global</code> region, with Observability Analytics and BigQuery analysis disabled):</p>
+      <ul>
+        <li><strong>General logs (<code>_Default</code> bucket):</strong> Configured retention period of <strong>30 days</strong>.</li>
+        <li><strong>Audit logs (<code>_Required</code> bucket):</strong> Configured retention period of <strong>400 days</strong>.</li>
+      </ul>
+      <p>These retention periods apply to the respective Google Cloud Logging buckets and not necessarily to every category of data or personal information processed by ClipOwn.</p>
 
       <h2>4. User Accounts, Databases &amp; Backups</h2>
       <p>ClipOwn has no user accounts, no application database, and no user-data backups.</p>
 
       <h2>5. Deletion Requests &amp; Legal Exceptions</h2>
-      <p>Because ClipOwn does not store user profiles or media archives, there is no stored user media to delete. For log-related or privacy inquiries, contact <a href="mailto:aravindvjm2004@gmail.com?subject=%5BClipOwn%20Privacy%5D%20Data%20Retention%20Inquiry">aravindvjm2004@gmail.com</a> (please include <strong>[Privacy]</strong> in the subject line). We may retain limited records if required to comply with applicable law or valid legal process.</p>
+      <p>Because ClipOwn does not store user profiles or media archives, there is no stored user media to delete. For log-related or privacy inquiries, contact <a href="mailto:clipown.official@gmail.com?subject=%5BClipOwn%20Privacy%5D%20Data%20Retention%20Inquiry">clipown.official@gmail.com</a> (please include <strong>[Privacy]</strong> in the subject line). We may retain limited records if required to comply with applicable law or valid legal process.</p>
     </article>
   </main>
 

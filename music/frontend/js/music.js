@@ -2036,24 +2036,7 @@
                 onError: async () => {
                     const track = getCurrentTrack();
                     if (!track || !track.youtubeId) return;
-                    const vidErr = track.youtubeId;
                     track.youtubeId = '';
-
-                    const streamUrl = `${API_BASE}/api/music/stream?video_id=${encodeURIComponent(vidErr)}`;
-                    try {
-                        const headResp = await fetch(streamUrl, { method: 'HEAD' });
-                        if (headResp.ok) {
-                            track.audioUrl = streamUrl;
-                            audioEl.src = streamUrl;
-                            audioEl.muted = state.isMuted;
-                            audioEl.volume = state.isMuted ? 0 : state.volume / 100;
-                            if (state.isPlaying) await audioEl.play();
-                            renderNowPlaying();
-                            return;
-                        }
-                    } catch {
-                        // Fall through to iTunes audio fallback
-                    }
 
                     const ok = await fallbackToItunesAudio(track);
                     if (!ok) {
@@ -2310,5 +2293,15 @@
     renderTracks();
     renderNowPlaying();
     loadFeed('all');
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const passedQ = (params.get('q') || '').trim();
+        if (passedQ && musicSearchInput) {
+            musicSearchInput.value = passedQ;
+            state.searchQuery = passedQ;
+            if (typeof switchMainView === 'function') switchMainView('search');
+            if (typeof runRemoteSearch === 'function') runRemoteSearch(passedQ);
+        }
+    } catch (_) {}
     window.requestAnimationFrame(drawWavyProgress);
 })();

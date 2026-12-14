@@ -2408,4 +2408,17 @@ document.addEventListener('DOMContentLoaded', () => {
             closePolicyModal();
         }
     });
+
+    // Auto-populate and trigger extraction if navigated from ClipOwn Homepage (?url=...)
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const passedUrl = (params.get('url') || '').trim();
+        if (passedUrl && videoUrlInput && fetchBtn) {
+            videoUrlInput.value = passedUrl;
+            if (clearBtn) clearBtn.classList.remove('hidden');
+            setTimeout(() => {
+                fetchBtn.click();
+            }, 120);
+        }
+    } catch (_) {}
 });
