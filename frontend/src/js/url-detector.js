@@ -180,49 +180,6 @@
             };
         }
 
-        if (YOUTUBE_HOSTS.has(host)) {
-            const videoId = extractYouTubeVideoId(parsed);
-            if (!videoId) {
-                return {
-                    valid: false,
-                    platform: 'youtube',
-                    contentType: 'youtube_unsupported',
-                    label: 'Unsupported YouTube Link',
-                    route: '/youtube',
-                    normalizedUrl: normalized,
-                    videoId: null,
-                    isSearch: false,
-                    error: 'Please paste a valid YouTube video, Shorts, Live, Embed, or youtu.be link.',
-                };
-            }
-
-            const path = (parsed.pathname || '/').toLowerCase();
-            let contentType = 'youtube_video';
-            let label = 'YouTube Video';
-            if (path.startsWith('/shorts/')) {
-                contentType = 'youtube_shorts';
-                label = 'YouTube Shorts';
-            } else if (path.startsWith('/live/')) {
-                contentType = 'youtube_live';
-                label = 'YouTube Live';
-            } else if (path.startsWith('/embed/')) {
-                contentType = 'youtube_embed';
-                label = 'YouTube Embed';
-            }
-
-            return {
-                valid: true,
-                platform: 'youtube',
-                contentType,
-                label,
-                route: '/youtube',
-                normalizedUrl: `https://www.youtube.com/watch?v=${videoId}`,
-                videoId,
-                isSearch: false,
-                error: null,
-            };
-        }
-
         return {
             valid: false,
             platform: 'unsupported',
@@ -232,7 +189,7 @@
             normalizedUrl: normalized,
             videoId: null,
             isSearch: false,
-            error: `Links from "${host}" are not supported yet. Try an Instagram Reel/Post or YouTube link.`,
+            error: `Links from "${host}" are not supported. Try an Instagram Reel or Post link.`,
         };
     }
 

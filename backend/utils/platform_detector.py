@@ -116,50 +116,7 @@ def detect_platform_url(raw_input: str) -> Dict[str, Any]:
             "error": None,
         }
 
-    # 2. YouTube Detection -> /youtube
-    if is_youtube_host(host):
-        video_id = extract_youtube_video_id(normalized)
-        if not video_id:
-            return {
-                "valid": False,
-                "platform": "youtube",
-                "content_type": "youtube_unsupported",
-                "label": "Unsupported YouTube Link",
-                "route": "/youtube",
-                "normalized_url": normalized,
-                "video_id": None,
-                "is_search": False,
-                "error": "Please paste a valid YouTube video, Shorts, Live, or youtu.be link.",
-            }
-
-        path = (parsed.path or "/").lower()
-        if path.startswith("/shorts/"):
-            ctype = "youtube_shorts"
-            label = "YouTube Shorts Detected"
-        elif path.startswith("/live/"):
-            ctype = "youtube_live"
-            label = "YouTube Live Detected"
-        elif path.startswith("/embed/"):
-            ctype = "youtube_embed"
-            label = "YouTube Embed Detected"
-        else:
-            ctype = "youtube_video"
-            label = "YouTube Video Detected"
-
-        canonical_yt = f"https://www.youtube.com/watch?v={video_id}"
-        return {
-            "valid": True,
-            "platform": "youtube",
-            "content_type": ctype,
-            "label": label,
-            "route": "/youtube",
-            "normalized_url": canonical_yt,
-            "video_id": video_id,
-            "is_search": False,
-            "error": None,
-        }
-
-    # 3. Unknown / Unsupported Domain
+    # 2. Unknown / Unsupported Domain (including YouTube)
     return {
         "valid": False,
         "platform": "unsupported",
@@ -169,5 +126,5 @@ def detect_platform_url(raw_input: str) -> Dict[str, Any]:
         "normalized_url": normalized,
         "video_id": None,
         "is_search": False,
-        "error": f"Links from '{host}' are not supported yet. Try an Instagram Reel/Post or YouTube link.",
+        "error": f"Links from '{host}' are not supported. Try an Instagram Reel or Post link.",
     }

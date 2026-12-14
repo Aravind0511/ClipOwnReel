@@ -80,7 +80,7 @@ function build() {
   fs.writeFileSync(path.join(DIST_DIR, 'config.js'), configScript, 'utf8');
 
   // 4. Process HTML pages and ensure config.js loads before page scripts
-  const htmlPages = ['index.html', 'reels.html', 'youtube.html', 'products.html', 'tools.html'];
+  const htmlPages = ['index.html', 'reels.html', 'products.html', 'tools.html'];
   for (const page of htmlPages) {
     const srcPath = path.join(SRC_DIR, page);
     if (!fs.existsSync(srcPath)) {
@@ -124,7 +124,6 @@ function build() {
   const requiredOutputs = [
     'index.html',
     'reels.html',
-    'youtube.html',
     'products.html',
     'tools.html',
     'music.html',
@@ -134,11 +133,9 @@ function build() {
     'static/css/styles.css',
     'static/css/shared-nav.css',
     'static/css/home.css',
-    'static/css/youtube.css',
     'static/css/music.css',
     'static/js/app.js',
     'static/js/home.js',
-    'static/js/youtube.js',
     'static/js/url-detector.js',
     'static/js/shared-nav.js',
     'static/js/music.js',

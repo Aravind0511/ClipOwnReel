@@ -120,7 +120,7 @@ test('1. Frontend production build (clean + VITE_API_BASE_URL trailing-slash str
   // Restore clean same-origin build (no Catalyst/Render/example URLs)
   const cleanBuild = runNpm(['run', 'build']);
   assert.equal(cleanBuild.status, 0, `Clean build failed: ${cleanBuild.stderr || cleanBuild.stdout}`);
-  assert.match(cleanBuild.stdout, /24 core assets verified/);
+  assert.match(cleanBuild.stdout, /21 core assets verified/);
 
   const cleanConfig = fs.readFileSync(path.join(DIST_DIR, 'config.js'), 'utf8');
   assert.match(cleanConfig, /"API_BASE_URL":\s*""/);
@@ -130,8 +130,6 @@ test('1. Frontend production build (clean + VITE_API_BASE_URL trailing-slash str
   assert.match(distIndex, /<script src="config\.js"><\/script>/);
   const distReels = fs.readFileSync(path.join(DIST_DIR, 'reels.html'), 'utf8');
   assert.match(distReels, /<script src="config\.js"><\/script>/);
-  const distYoutube = fs.readFileSync(path.join(DIST_DIR, 'youtube.html'), 'utf8');
-  assert.match(distYoutube, /<script src="config\.js"><\/script>/);
 
   const checkRes = runNpm(['run', 'check']);
   assert.equal(checkRes.status, 0, `npm run check failed: ${checkRes.stderr || checkRes.stdout}`);
@@ -177,7 +175,6 @@ test('2. firebase.json & .firebaserc.example validity', () => {
 test('3. frontend/src/reels.html & app.js regression, DOM IDs & multi-product checks', () => {
   const indexHtml = fs.readFileSync(path.join(SRC_DIR, 'index.html'), 'utf8');
   const reelsHtml = fs.readFileSync(path.join(SRC_DIR, 'reels.html'), 'utf8');
-  const youtubeHtml = fs.readFileSync(path.join(SRC_DIR, 'youtube.html'), 'utf8');
   const appJs = fs.readFileSync(path.join(SRC_DIR, 'js', 'app.js'), 'utf8');
 
   // Homepage has required hero & launch input
@@ -186,7 +183,7 @@ test('3. frontend/src/reels.html & app.js regression, DOM IDs & multi-product ch
   assert.match(indexHtml, /id="coProductsMenu"/);
 
   // Lucide pinned with SRI (no @latest) across pages
-  for (const html of [indexHtml, reelsHtml, youtubeHtml]) {
+  for (const html of [indexHtml, reelsHtml]) {
     assert.doesNotMatch(html, /lucide@latest/i);
     assert.match(html, /https:\/\/unpkg\.com\/lucide@0\.468\.0\/dist\/umd\/lucide\.min\.js/);
     assert.match(html, /integrity="sha384-[A-Za-z0-9+/=]+"/);
@@ -257,20 +254,17 @@ test('4. Live Integration: serve.mjs + uvicorn backend HTTP & CORS verification'
     const assetPaths = [
       '/',
       '/reels',
-      '/youtube',
       '/music',
       '/products',
       '/tools',
       '/config.js',
       '/static/js/app.js',
       '/static/js/home.js',
-      '/static/js/youtube.js',
       '/static/js/url-detector.js',
       '/static/js/shared-nav.js',
       '/static/css/styles.css',
       '/static/css/shared-nav.css',
       '/static/css/home.css',
-      '/static/css/youtube.css',
       '/favicon.ico',
       '/favicon.png',
       '/nonexistent-spa-route',
@@ -288,16 +282,11 @@ test('4. Live Integration: serve.mjs + uvicorn backend HTTP & CORS verification'
     assert.equal(healthJson.status, 'ok');
     assert.equal(healthJson.version, '1.2.4');
 
-    const detectRes = await fetch(`${backendBase}/api/detect-url?url=${encodeURIComponent('https://youtu.be/dQw4w9WgXcQ')}`);
+    const detectRes = await fetch(`${backendBase}/api/detect-url?url=${encodeURIComponent('https://www.instagram.com/reel/C8xSample12/')}`);
     assert.equal(detectRes.status, 200);
     const detectJson = await detectRes.json();
-    assert.equal(detectJson.platform, 'youtube');
-    assert.equal(detectJson.route, '/youtube');
-
-    const ytStatusRes = await fetch(`${backendBase}/api/youtube/status`);
-    assert.equal(ytStatusRes.status, 200);
-    const ytStatusJson = await ytStatusRes.json();
-    assert.equal(ytStatusJson.youtube_download_supported, false);
+    assert.equal(detectJson.platform, 'instagram');
+    assert.equal(detectJson.route, '/reels');
 
     // 3. Backend /api/system-diag returns 404 by default
     const diagRes = await fetch(`${backendBase}/api/system-diag`);
