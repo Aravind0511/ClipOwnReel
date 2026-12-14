@@ -49,6 +49,8 @@
         const localAudio = document.getElementById('ytLocalAudio');
         const trimStartInput = document.getElementById('ytTrimStart');
         const trimEndInput = document.getElementById('ytTrimEnd');
+        const trimStartSlider = document.getElementById('ytTrimStartSlider');
+        const trimEndSlider = document.getElementById('ytTrimEndSlider');
         const trimFormatSelect = document.getElementById('ytTrimFormat');
         const trimExportBtn = document.getElementById('ytTrimExportBtn');
         const trimCancelBtn = document.getElementById('ytTrimCancelBtn');
@@ -149,6 +151,24 @@
                 const data = await resp.json();
 
                 if (!resp.ok) {
+                    if (resp.status === 404 && window.ClipOwnURLDetector) {
+                        const det = window.ClipOwnURLDetector.detect(val);
+                        if (det.valid && det.platform === 'youtube' && det.videoId) {
+                            const vid = det.videoId;
+                            if (workspace) workspace.hidden = false;
+                            if (thumbEl) thumbEl.src = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+                            if (titleEl) titleEl.textContent = `YouTube Video (${vid})`;
+                            if (channelEl) channelEl.textContent = 'Official YouTube Player';
+                            if (durationEl) durationEl.textContent = 'Duration: --';
+                            if (videoIdEl) videoIdEl.textContent = `ID: ${vid}`;
+                            if (dateEl) dateEl.textContent = 'Published: --';
+                            if (descEl) descEl.textContent = 'Backend /api/youtube/info is not deployed yet; displaying official YouTube IFrame player.';
+                            if (origLinkEl) origLinkEl.href = det.normalizedUrl;
+                            showBanner(statusBanner, 'info', 'Official YouTube player loaded (redeploy Cloud Run backend for extended metadata).');
+                            mountOfficialPlayer(vid);
+                            return;
+                        }
+                    }
                     throw new Error(data.detail || 'Unable to load YouTube video.');
                 }
 
@@ -241,10 +261,12 @@
                         localAudio.hidden = false;
                         localAudio.src = localObjectUrl;
                         localAudio.onloadedmetadata = () => {
+                            const dur = Number.isFinite(localAudio.duration) ? localAudio.duration : 60;
+                            const endDef = Math.min(30, dur);
                             if (trimStartInput) trimStartInput.value = '0';
-                            if (trimEndInput && Number.isFinite(localAudio.duration)) {
-                                trimEndInput.value = Math.min(30, localAudio.duration).toFixed(1);
-                            }
+                            if (trimEndInput) trimEndInput.value = endDef.toFixed(1);
+                            if (trimStartSlider) { trimStartSlider.max = String(dur); trimStartSlider.value = '0'; }
+                            if (trimEndSlider) { trimEndSlider.max = String(dur); trimEndSlider.value = endDef.toFixed(1); }
                         };
                     } else {
                         localAudio.hidden = true;
@@ -252,10 +274,12 @@
                         localVideo.hidden = false;
                         localVideo.src = localObjectUrl;
                         localVideo.onloadedmetadata = () => {
+                            const dur = Number.isFinite(localVideo.duration) ? localVideo.duration : 60;
+                            const endDef = Math.min(30, dur);
                             if (trimStartInput) trimStartInput.value = '0';
-                            if (trimEndInput && Number.isFinite(localVideo.duration)) {
-                                trimEndInput.value = Math.min(30, localVideo.duration).toFixed(1);
-                            }
+                            if (trimEndInput) trimEndInput.value = endDef.toFixed(1);
+                            if (trimStartSlider) { trimStartSlider.max = String(dur); trimStartSlider.value = '0'; }
+                            if (trimEndSlider) { trimEndSlider.max = String(dur); trimEndSlider.value = endDef.toFixed(1); }
                         };
                     }
                 }
@@ -263,13 +287,31 @@
             });
         }
 
+        if (trimStartSlider && trimStartInput) {
+            trimStartSlider.addEventListener('input', () => {
+                trimStartInput.value = trimStartSlider.value;
+            });
+            trimStartInput.addEventListener('input', () => {
+                trimStartSlider.value = trimStartInput.value;
+            });
+        }
+
+        if (trimEndSlider && trimEndInput) {
+            trimEndSlider.addEventListener('input', () => {
+                trimEndInput.value = trimEndSlider.value;
+            });
+            trimEndInput.addEventListener('input', () => {
+                trimEndSlider.value = trimEndInput.value;
+            });
+        }
+
         presetBtns.forEach((btn) => {
             btn.addEventListener('click', () => {
                 const dur = Number(btn.getAttribute('data-seconds') || 10);
                 const start = Math.max(0, Number(trimStartInput ? trimStartInput.value : 0) || 0);
-                if (trimEndInput) {
-                    trimEndInput.value = (start + dur).toFixed(1);
-                }
+                const endVal = (start + dur).toFixed(1);
+                if (trimEndInput) trimEndInput.value = endVal;
+                if (trimEndSlider) trimEndSlider.value = endVal;
             });
         });
 

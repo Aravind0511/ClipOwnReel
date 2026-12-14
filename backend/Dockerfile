@@ -22,6 +22,9 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 # Copy backend runtime source files only
 COPY app.py extractor.py ffmpeg_utils.py trimmer.py music_router.py ./
+COPY routes ./routes
+COPY services ./services
+COPY utils ./utils
 
 # Run as non-root user with ownership of /app and clean writable /tmp
 RUN useradd -m -u 10001 appuser \

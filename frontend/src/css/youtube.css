@@ -382,6 +382,15 @@ body.yt-body {
     font-size: 0.9rem;
 }
 
+.yt-field input[type="range"].yt-range-slider {
+    padding: 0;
+    margin-block-start: 0.5rem;
+    accent-color: #ec4899;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+}
+
 .yt-presets {
     display: flex;
     flex-wrap: wrap;
