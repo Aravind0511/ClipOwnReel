@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Free Online PDF Converter | ClipOwn</title>
+    <meta name="description" content="Convert PDF documents to different formats and turn images and documents into PDF files easily with ClipOwn PDF Converter.">
+    <link rel="canonical" href="https://clipownweb.com/pdf">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Free Online PDF Converter | ClipOwn">
+    <meta property="og:description" content="Convert PDF documents to Word, Excel, PowerPoint, JPG, PNG, TXT and turn images or documents into PDF.">
+    <meta property="og:url" content="https://clipownweb.com/pdf">
+    <meta property="og:image" content="static/images/clipown-logo.jpg">
+    <link rel="icon" type="image/png" href="static/images/favicon.png?v=2">
+    <link rel="shortcut icon" href="static/images/favicon.ico?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="static/css/shared-nav.css">
+    <link rel="stylesheet" href="static/css/pdf.css">
+</head>
+<body class="pdf-body">
+    <header class="co-header">
+        <div class="co-nav-inner">
+            <a href="/" class="co-brand">
+                <div class="co-brand-logo-wrap">
+                    <img src="static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="co-brand-logo-img">
+                </div>
+                <span class="co-brand-text">Clip<span class="co-brand-gradient">Own</span></span>
+            </a>
+            <nav class="co-nav" aria-label="Primary">
+                <ul id="coNavList" class="co-nav-list is-collapsed">
+                    <li><a href="/" class="co-nav-link" data-route="/">Home</a></li>
+                    <li><a href="/reels" class="co-nav-link" data-route="/reels">Reels</a></li>
+                    <li><a href="/music" class="co-nav-link" data-route="/music">Music</a></li>
+                    <li><a href="/pdf" class="co-nav-link" data-route="/pdf">PDF Converter</a></li>
+                    <li><a href="/tools" class="co-nav-link" data-route="/tools">Tools</a></li>
+                </ul>
+                <div class="co-nav-actions">
+                    <button type="button" id="coMobileToggle" class="co-mobile-toggle" aria-expanded="false" aria-controls="coNavList" aria-label="Toggle navigation menu">
+                        <i data-lucide="menu" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main class="pdf-container">
+        <section class="pdf-hero">
+            <h1>Free Online <span class="pdf-gradient-text">PDF Converter</span></h1>
+            <p>Convert PDF documents to different formats and turn images and documents into PDF files easily.</p>
+        </section>
+
+        <section class="pdf-category">
+            <h2 class="pdf-category-title"><i data-lucide="file-plus" aria-hidden="true"></i> Convert to PDF</h2>
+            <div id="toPdfGrid" class="pdf-tools-grid"></div>
+        </section>
+
+        <section class="pdf-category">
+            <h2 class="pdf-category-title"><i data-lucide="file-output" aria-hidden="true"></i> Convert from PDF</h2>
+            <div id="fromPdfGrid" class="pdf-tools-grid"></div>
+        </section>
+    </main>
+
+    <footer class="co-footer">
+        <div class="co-footer-inner">
+            <div class="co-footer-bottom">
+                <span>&copy; 2026 ClipOwn. All rights reserved.</span>
+                <span><a href="/">Home</a> &bull; <a href="/legal/privacy">Privacy</a> &bull; <a href="/legal/terms">Terms</a></span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="static/js/shared-nav.js"></script>
+    <script src="static/js/pdf-tools-config.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const toGrid = document.getElementById('toPdfGrid');
+            const fromGrid = document.getElementById('fromPdfGrid');
+            const tools = window.ClipOwnPDFTools || {};
+            Object.values(tools).forEach((t) => {
+                const card = document.createElement('a');
+                card.href = `/pdf/${t.slug}`;
+                card.className = 'pdf-tool-card';
+                card.innerHTML = `
+                    <span class="pdf-tool-icon" aria-hidden="true"><i data-lucide="${t.icon}"></i></span>
+                    <h3>${t.title}</h3>
+                    <p>${t.description}</p>
+                `;
+                if (t.category === 'to-pdf' && toGrid) toGrid.appendChild(card);
+                else if (t.category === 'from-pdf' && fromGrid) fromGrid.appendChild(card);
+            });
+            if (window.lucide) window.lucide.createIcons();
+        });
+    </script>
+</body>
+</html>

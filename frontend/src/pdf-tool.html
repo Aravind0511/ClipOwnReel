@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{SEO_TITLE}}</title>
+    <meta name="description" content="{{SEO_DESCRIPTION}}">
+    <link rel="canonical" href="https://clipownweb.com/pdf/{{SLUG}}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{SEO_TITLE}}">
+    <meta property="og:description" content="{{SEO_DESCRIPTION}}">
+    <meta property="og:url" content="https://clipownweb.com/pdf/{{SLUG}}">
+    <meta property="og:image" content="/static/images/clipown-logo.jpg">
+    <link rel="icon" type="image/png" href="/static/images/favicon.png?v=2">
+    <link rel="shortcut icon" href="/static/images/favicon.ico?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="/static/css/shared-nav.css">
+    <link rel="stylesheet" href="/static/css/pdf.css">
+</head>
+<body class="pdf-body" data-pdf-tool="{{SLUG}}">
+    <header class="co-header">
+        <div class="co-nav-inner">
+            <a href="/" class="co-brand">
+                <div class="co-brand-logo-wrap">
+                    <img src="/static/images/clipown-logo.jpg" alt="ClipOwn Logo" class="co-brand-logo-img">
+                </div>
+                <span class="co-brand-text">Clip<span class="co-brand-gradient">Own</span></span>
+            </a>
+            <nav class="co-nav" aria-label="Primary">
+                <ul id="coNavList" class="co-nav-list is-collapsed">
+                    <li><a href="/" class="co-nav-link" data-route="/">Home</a></li>
+                    <li><a href="/reels" class="co-nav-link" data-route="/reels">Reels</a></li>
+                    <li><a href="/music" class="co-nav-link" data-route="/music">Music</a></li>
+                    <li><a href="/pdf" class="co-nav-link" data-route="/pdf">PDF Converter</a></li>
+                    <li><a href="/tools" class="co-nav-link" data-route="/tools">Tools</a></li>
+                </ul>
+                <div class="co-nav-actions">
+                    <button type="button" id="coMobileToggle" class="co-mobile-toggle" aria-expanded="false" aria-controls="coNavList" aria-label="Toggle navigation menu">
+                        <i data-lucide="menu" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main class="pdf-container">
+        <nav class="pdf-breadcrumbs" aria-label="Breadcrumb">
+            <a href="/">Home</a> <span>/</span>
+            <a href="/pdf">PDF Converter</a> <span>/</span>
+            <span>{{TITLE}}</span>
+        </nav>
+
+        <section class="pdf-hero">
+            <h1>{{TITLE}} <span class="pdf-gradient-text">Converter</span></h1>
+            <p>{{SEO_DESCRIPTION}}</p>
+        </section>
+
+        <section class="pdf-workspace-card">
+            <div id="pdfDropzone" class="pdf-dropzone">
+                <i data-lucide="upload-cloud" aria-hidden="true"></i>
+                <strong>Drag &amp; drop your files here</strong>
+                <button type="button" id="pdfBrowseBtn" class="pdf-browse-btn">Select Files</button>
+                <input type="file" id="pdfFileInput" hidden>
+            </div>
+
+            <div id="pdfFileList" class="pdf-file-list"></div>
+            <div id="pdfSettingsPanel" class="pdf-settings-panel" hidden></div>
+
+            <div class="pdf-actions-row">
+                <button type="button" id="pdfClearAllBtn" class="pdf-btn-ghost" hidden>Clear All Files</button>
+                <button type="button" id="pdfConvertBtn" class="pdf-convert-btn" disabled>
+                    <i data-lucide="zap" aria-hidden="true"></i>
+                    <span>Convert Now</span>
+                </button>
+            </div>
+
+            <div id="pdfProgressBox" class="pdf-progress-box" hidden>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                    <span id="pdfProgressStage">Processing...</span>
+                    <button type="button" id="pdfCancelBtn" class="pdf-btn-ghost">Cancel</button>
+                </div>
+                <div class="pdf-progress-track">
+                    <div id="pdfProgressFill" class="pdf-progress-fill"></div>
+                </div>
+            </div>
+
+            <div id="pdfResultBox" class="pdf-result-box" hidden>
+                <p><strong>Conversion Completed!</strong> <span id="pdfResultName"></span> (<span id="pdfResultSize"></span>)</p>
+                <div class="pdf-actions-row">
+                    <a id="pdfDownloadBtn" href="#" class="pdf-convert-btn">Download File</a>
+                    <div style="display:flex;gap:0.5rem;">
+                        <button type="button" id="pdfConvertAnotherBtn" class="pdf-btn-ghost">Convert Another File</button>
+                        <a href="/pdf" class="pdf-btn-ghost">Back to PDF Converter</a>
+                    </div>
+                </div>
+            </div>
+
+            <div id="pdfErrorBox" class="pdf-error-box" hidden></div>
+        </section>
+
+        <section class="pdf-seo-section">
+            <h2>About {{TITLE}}</h2>
+            <p>{{SEO_DESCRIPTION}} All uploaded files are processed in isolated temporary directories and automatically deleted after conversion.</p>
+            <div class="pdf-related-links">
+                <a href="/pdf" class="pdf-related-link">All PDF Tools</a>
+                <a href="/pdf/jpg-to-pdf" class="pdf-related-link">JPG to PDF</a>
+                <a href="/pdf/word-to-pdf" class="pdf-related-link">Word to PDF</a>
+                <a href="/pdf/pdf-to-jpg" class="pdf-related-link">PDF to JPG</a>
+                <a href="/pdf/pdf-to-word" class="pdf-related-link">PDF to Word</a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="co-footer">
+        <div class="co-footer-inner">
+            <div class="co-footer-bottom">
+                <span>&copy; 2026 ClipOwn. All rights reserved.</span>
+                <span><a href="/pdf">PDF Converter</a> &bull; <a href="/legal/privacy">Privacy</a> &bull; <a href="/legal/terms">Terms</a></span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/config.js"></script>
+    <script src="/static/js/shared-nav.js"></script>
+    <script src="/static/js/pdf-tools-config.js"></script>
+    <script src="/static/js/pdf-converter.js"></script>
+</body>
+</html>

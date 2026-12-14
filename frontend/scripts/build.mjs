@@ -57,6 +57,9 @@ function build() {
   const apiBaseUrl = normalizeBaseUrl(
     process.env.VITE_API_BASE_URL || process.env.API_BASE_URL || ''
   );
+  const pdfApiBaseUrl = normalizeBaseUrl(
+    process.env.PDF_API_BASE_URL || process.env.VITE_PDF_API_BASE_URL || ''
+  );
 
   // Clean and recreate dist/
   fs.rmSync(DIST_DIR, { recursive: true, force: true });
@@ -75,12 +78,12 @@ function build() {
   }
 
   // 3. Emit runtime configuration script injected from build environment variables
-  const configPayload = { API_BASE_URL: apiBaseUrl };
+  const configPayload = { API_BASE_URL: apiBaseUrl, PDF_API_BASE_URL: pdfApiBaseUrl };
   const configScript = `// Auto-generated at build time by scripts/build.mjs\nwindow.__CLIPOWN_CONFIG__ = Object.freeze(${JSON.stringify(configPayload, null, 2)});\n`;
   fs.writeFileSync(path.join(DIST_DIR, 'config.js'), configScript, 'utf8');
 
   // 4. Process HTML pages and ensure config.js loads before page scripts
-  const htmlPages = ['index.html', 'reels.html', 'products.html', 'tools.html'];
+  const htmlPages = ['index.html', 'reels.html', 'products.html', 'tools.html', 'pdf.html'];
   for (const page of htmlPages) {
     const srcPath = path.join(SRC_DIR, page);
     if (!fs.existsSync(srcPath)) {
@@ -120,12 +123,48 @@ function build() {
     fs.writeFileSync(path.join(DIST_DIR, 'music.html'), musicHtml, 'utf8');
   }
 
+  // 4b. Generate dedicated SEO pages under dist/pdf/<slug>.html
+  const pdfTemplatePath = path.join(SRC_DIR, 'pdf-tool.html');
+  if (fs.existsSync(pdfTemplatePath)) {
+    const pdfTemplate = fs.readFileSync(pdfTemplatePath, 'utf8');
+    const pdfOutDir = path.join(DIST_DIR, 'pdf');
+    fs.mkdirSync(pdfOutDir, { recursive: true });
+    const pdfTools = [
+      ['jpg-to-pdf', 'JPG to PDF', 'JPG to PDF Converter Online Free | ClipOwn', 'Convert JPG images into a clean, high-quality PDF document in seconds.'],
+      ['jpeg-to-pdf', 'JPEG to PDF', 'JPEG to PDF Converter Online Free | ClipOwn', 'Turn JPEG photos into a printable PDF with custom page size and margins.'],
+      ['png-to-pdf', 'PNG to PDF', 'PNG to PDF Converter Online Free | ClipOwn', 'Convert transparent or lossless PNG images into a single PDF file.'],
+      ['webp-to-pdf', 'WEBP to PDF', 'WEBP to PDF Converter Online Free | ClipOwn', 'Convert modern WEBP images into a universally readable PDF document.'],
+      ['word-to-pdf', 'Word to PDF', 'Word to PDF Converter Online Free | ClipOwn', 'Convert DOC and DOCX Word documents to PDF while preserving layout.'],
+      ['excel-to-pdf', 'Excel to PDF', 'Excel to PDF Converter Online Free | ClipOwn', 'Convert XLS and XLSX spreadsheets into clean, shareable PDF tables.'],
+      ['powerpoint-to-pdf', 'PowerPoint to PDF', 'PowerPoint to PDF Converter Online Free | ClipOwn', 'Convert PPT and PPTX slide decks into high-resolution PDF slides.'],
+      ['html-to-pdf', 'HTML to PDF', 'HTML to PDF Converter Online Free | ClipOwn', 'Render HTML web pages and snippets into clean A4 PDF documents.'],
+      ['txt-to-pdf', 'TXT to PDF', 'TXT to PDF Converter Online Free | ClipOwn', 'Convert plain text (.txt) files into paginated PDF documents.'],
+      ['pdf-to-jpg', 'PDF to JPG', 'PDF to JPG Converter Online Free | ClipOwn', 'Extract PDF pages as high-resolution JPG images (single or ZIP).'],
+      ['pdf-to-png', 'PDF to PNG', 'PDF to PNG Converter Online Free | ClipOwn', 'Convert PDF pages into lossless PNG images with custom DPI.'],
+      ['pdf-to-word', 'PDF to Word', 'PDF to Word Converter Online Free | ClipOwn', 'Convert PDF documents into editable DOCX Word files.'],
+      ['pdf-to-excel', 'PDF to Excel', 'PDF to Excel Converter Online Free | ClipOwn', 'Extract tables and structured data from PDF into XLSX spreadsheets.'],
+      ['pdf-to-powerpoint', 'PDF to PowerPoint', 'PDF to PowerPoint Converter Online Free | ClipOwn', 'Turn PDF pages into editable PPTX PowerPoint slides.'],
+      ['pdf-to-txt', 'PDF to TXT', 'PDF to TXT Converter Online Free | ClipOwn', 'Extract clean UTF-8 plain text from any PDF document.'],
+    ];
+    for (const [slug, title, seoTitle, seoDesc] of pdfTools) {
+      const rendered = pdfTemplate
+        .replace(/\{\{SLUG\}\}/g, slug)
+        .replace(/\{\{TITLE\}\}/g, title)
+        .replace(/\{\{SEO_TITLE\}\}/g, seoTitle)
+        .replace(/\{\{SEO_DESCRIPTION\}\}/g, seoDesc);
+      fs.writeFileSync(path.join(pdfOutDir, `${slug}.html`), rendered, 'utf8');
+    }
+  }
+
   // 5. Verify required output assets exist in dist/
   const requiredOutputs = [
     'index.html',
     'reels.html',
     'products.html',
     'tools.html',
+    'pdf.html',
+    'pdf/jpg-to-pdf.html',
+    'pdf/pdf-to-word.html',
     'music.html',
     'config.js',
     'favicon.ico',
@@ -133,11 +172,14 @@ function build() {
     'static/css/styles.css',
     'static/css/shared-nav.css',
     'static/css/home.css',
+    'static/css/pdf.css',
     'static/css/music.css',
     'static/js/app.js',
     'static/js/home.js',
     'static/js/url-detector.js',
     'static/js/shared-nav.js',
+    'static/js/pdf-tools-config.js',
+    'static/js/pdf-converter.js',
     'static/js/music.js',
     'static/js/jszip.min.js',
     'static/images/clipown-logo.jpg',

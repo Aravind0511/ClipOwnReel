@@ -8,7 +8,7 @@
     "build": "node scripts/build.mjs",
     "preview": "node scripts/serve.mjs",
     "dev": "node scripts/build.mjs && node scripts/serve.mjs",
-    "check": "node --check dist/config.js && node --check dist/static/js/app.js && node --check dist/static/js/home.js && node --check dist/static/js/url-detector.js && node --check dist/static/js/shared-nav.js && node --check dist/static/js/music.js"
+    "check": "node --check dist/config.js && node --check dist/static/js/app.js && node --check dist/static/js/home.js && node --check dist/static/js/url-detector.js && node --check dist/static/js/shared-nav.js && node --check dist/static/js/pdf-tools-config.js && node --check dist/static/js/pdf-converter.js && node --check dist/static/js/music.js"
   },
   "engines": {
     "node": ">=18.0.0"

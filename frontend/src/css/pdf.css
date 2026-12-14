@@ -1,0 +1,390 @@
+/* ==========================================================================
+   ClipOwn PDF Converter Styles
+   ========================================================================== */
+
+:root {
+    --pdf-bg: #07080f;
+    --pdf-surface: rgba(16, 18, 30, 0.82);
+    --pdf-surface-hover: rgba(24, 27, 44, 0.94);
+    --pdf-border: rgba(255, 255, 255, 0.09);
+    --pdf-text: #f8fafc;
+    --pdf-muted: #94a3b8;
+    --pdf-dim: #64748b;
+    --pdf-accent: linear-gradient(135deg, #f97316 0%, #ec4899 50%, #a855f7 100%);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body.pdf-body {
+    background-color: var(--pdf-bg);
+    color: var(--pdf-text);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+    min-block-size: 100vh;
+    -webkit-font-smoothing: antialiased;
+}
+
+.pdf-container {
+    inline-size: 100%;
+    max-inline-size: 1180px;
+    margin-inline: auto;
+    padding-inline: 1.5rem;
+}
+
+.pdf-hero {
+    text-align: center;
+    padding-block: 3.5rem 2.25rem;
+}
+
+.pdf-hero h1 {
+    font-family: 'Outfit', sans-serif;
+    font-size: clamp(2rem, 4.5vw, 3.2rem);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    margin-block-end: 0.75rem;
+}
+
+.pdf-gradient-text {
+    background: var(--pdf-accent);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.pdf-hero p {
+    color: var(--pdf-muted);
+    max-inline-size: 64ch;
+    margin-inline: auto;
+    font-size: 1.04rem;
+}
+
+.pdf-category {
+    margin-block-end: 3rem;
+}
+
+.pdf-category-title {
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-block-end: 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.pdf-tools-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.pdf-tool-card {
+    display: flex;
+    flex-direction: column;
+    background: var(--pdf-surface);
+    border: 1px solid var(--pdf-border);
+    border-radius: 18px;
+    padding: 1.25rem;
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.pdf-tool-card:hover {
+    transform: translateY(-3px);
+    background: var(--pdf-surface-hover);
+    border-color: rgba(236, 72, 153, 0.45);
+}
+
+.pdf-tool-icon {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    margin-block-end: 0.9rem;
+    background: var(--pdf-accent);
+}
+
+.pdf-tool-card h3 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.06rem;
+    font-weight: 700;
+    margin-block-end: 0.35rem;
+}
+
+.pdf-tool-card p {
+    color: var(--pdf-muted);
+    font-size: 0.84rem;
+    flex: 1;
+}
+
+/* Tool Workspace */
+.pdf-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+    color: var(--pdf-muted);
+    padding-block-start: 1.5rem;
+}
+
+.pdf-breadcrumbs a {
+    color: var(--pdf-muted);
+    text-decoration: none;
+}
+
+.pdf-breadcrumbs a:hover {
+    color: var(--pdf-text);
+}
+
+.pdf-workspace-card {
+    background: var(--pdf-surface);
+    border: 1px solid var(--pdf-border);
+    border-radius: 22px;
+    padding: 1.75rem;
+    max-inline-size: 860px;
+    margin-inline: auto;
+    box-shadow: 0 24px 56px -16px rgba(0, 0, 0, 0.72);
+}
+
+.pdf-dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 2.75rem 1.5rem;
+    border: 2px dashed rgba(255, 255, 255, 0.18);
+    border-radius: 18px;
+    background: rgba(9, 10, 17, 0.55);
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.pdf-dropzone.is-dragover,
+.pdf-dropzone:hover {
+    border-color: #ec4899;
+    background: rgba(236, 72, 153, 0.08);
+}
+
+.pdf-browse-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 12px;
+    background: var(--pdf-accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.94rem;
+    border: none;
+    cursor: pointer;
+}
+
+.pdf-file-list {
+    margin-block-start: 1.25rem;
+    display: grid;
+    gap: 0.6rem;
+}
+
+.pdf-file-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.95rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pdf-file-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-inline-size: 0;
+}
+
+.pdf-file-name {
+    font-weight: 600;
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pdf-file-size {
+    color: var(--pdf-muted);
+    font-size: 0.8rem;
+}
+
+.pdf-btn-ghost {
+    padding: 0.4rem 0.7rem;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--pdf-muted);
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.pdf-btn-ghost:hover {
+    color: var(--pdf-text);
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.pdf-settings-panel {
+    margin-block-start: 1.25rem;
+    padding: 1.1rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.85rem;
+}
+
+.pdf-field label {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--pdf-muted);
+    margin-block-end: 0.3rem;
+}
+
+.pdf-field select,
+.pdf-field input {
+    inline-size: 100%;
+    padding: 0.55rem 0.7rem;
+    border-radius: 9px;
+    background: rgba(9, 10, 17, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--pdf-text);
+    font-family: inherit;
+    font-size: 0.88rem;
+}
+
+.pdf-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block-start: 1.25rem;
+}
+
+.pdf-convert-btn {
+    padding: 0.9rem 1.85rem;
+    border-radius: 14px;
+    background: var(--pdf-accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.98rem;
+    border: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.pdf-convert-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.pdf-progress-box {
+    margin-block-start: 1.25rem;
+    padding: 1rem;
+    border-radius: 14px;
+    background: rgba(59, 130, 246, 0.09);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+}
+
+.pdf-progress-track {
+    block-size: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    margin-block-start: 0.55rem;
+}
+
+.pdf-progress-fill {
+    block-size: 100%;
+    inline-size: 0%;
+    background: var(--pdf-accent);
+    transition: inline-size 0.25s ease;
+}
+
+.pdf-result-box {
+    margin-block-start: 1.25rem;
+    padding: 1.25rem;
+    border-radius: 14px;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.pdf-error-box {
+    margin-block-start: 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+    font-size: 0.88rem;
+}
+
+.pdf-seo-section {
+    max-inline-size: 860px;
+    margin: 3rem auto 0;
+    color: var(--pdf-muted);
+    font-size: 0.94rem;
+}
+
+.pdf-seo-section h2 {
+    font-family: 'Outfit', sans-serif;
+    color: var(--pdf-text);
+    font-size: 1.3rem;
+    margin-block-end: 0.6rem;
+}
+
+.pdf-related-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block-start: 1rem;
+}
+
+.pdf-related-link {
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--pdf-muted);
+    font-size: 0.82rem;
+    text-decoration: none;
+}
+
+.pdf-related-link:hover {
+    color: var(--pdf-text);
+    border-color: #ec4899;
+}
+
+@media (max-width: 980px) {
+    .pdf-tools-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .pdf-tools-grid {
+        grid-template-columns: 1fr;
+    }
+}
