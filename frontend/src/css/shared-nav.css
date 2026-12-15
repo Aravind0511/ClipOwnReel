@@ -6,10 +6,11 @@
     position: sticky;
     top: 0;
     z-index: 1000;
-    background: rgba(9, 10, 17, 0.82);
+    background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
-    border-block-end: 1px solid rgba(255, 255, 255, 0.08);
+    border-block-end: 1px solid #e2e8f0;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
 }
 
 .co-nav-inner {
@@ -29,7 +30,7 @@
     gap: 0.7rem;
     flex-shrink: 0;
     text-decoration: none;
-    color: #f8fafc;
+    color: #0f172a;
 }
 
 .co-brand-logo-wrap {
@@ -87,7 +88,7 @@
     border-radius: 10px;
     font-size: 0.92rem;
     font-weight: 500;
-    color: #94a3b8;
+    color: #475569;
     text-decoration: none;
     background: transparent;
     border: 1px solid transparent;
@@ -98,16 +99,16 @@
 
 .co-nav-link:hover,
 .co-dropdown-trigger:hover {
-    color: #f8fafc;
-    background: rgba(255, 255, 255, 0.06);
+    color: #0f172a;
+    background: #f1f5f9;
 }
 
 .co-nav-link[aria-current="page"],
 .co-nav-link.is-active,
 .co-dropdown-trigger.is-active {
-    color: #f8fafc;
-    background: rgba(168, 85, 247, 0.14);
-    border-color: rgba(168, 85, 247, 0.35);
+    color: #7e22ce;
+    background: rgba(168, 85, 247, 0.1);
+    border-color: rgba(168, 85, 247, 0.28);
 }
 
 .co-nav-link:focus-visible,
@@ -141,12 +142,10 @@
     padding: 0.5rem;
     margin: 0;
     list-style: none;
-    background: rgba(16, 18, 30, 0.97);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
     border-radius: 16px;
-    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.75);
+    box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.16);
     z-index: 1100;
 }
 
@@ -161,14 +160,14 @@
     padding: 0.7rem 0.8rem;
     border-radius: 12px;
     text-decoration: none;
-    color: #f8fafc;
+    color: #0f172a;
     border: 1px solid transparent;
     transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
 .co-product-item:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.09);
+    background: #f8fafc;
+    border-color: #e2e8f0;
 }
 
 .co-product-item[aria-current="page"] {
@@ -218,7 +217,7 @@
 .co-product-name {
     font-size: 0.92rem;
     font-weight: 600;
-    color: #f8fafc;
+    color: #0f172a;
 }
 
 .co-status-pill {
@@ -244,14 +243,14 @@
 
 .co-product-desc {
     font-size: 0.78rem;
-    color: #94a3b8;
+    color: #64748b;
     margin-block-start: 0.15rem;
     line-height: 1.35;
 }
 
 .co-dropdown-divider {
     block-size: 1px;
-    background: rgba(255, 255, 255, 0.08);
+    background: #e2e8f0;
     margin: 0.35rem 0.5rem;
     border: 0;
 }
@@ -270,9 +269,9 @@
     inline-size: 2.5rem;
     block-size: 2.5rem;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.04);
-    color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a;
     cursor: pointer;
 }
 
@@ -290,10 +289,8 @@
         align-items: stretch;
         gap: 0.25rem;
         padding: 1rem 1.25rem 1.5rem;
-        background: rgba(11, 13, 22, 0.98);
-        backdrop-filter: blur(22px);
-        -webkit-backdrop-filter: blur(22px);
-        border-block-end: 1px solid rgba(255, 255, 255, 0.1);
+        background: #ffffff;
+        border-block-end: 1px solid #e2e8f0;
         max-block-size: calc(100dvh - 4.5rem);
         overflow-y: auto;
         z-index: 1050;
@@ -322,8 +319,8 @@
 
 /* Shared Footer */
 .co-footer {
-    border-block-start: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(9, 10, 17, 0.92);
+    border-block-start: 1px solid #e2e8f0;
+    background: #ffffff;
     padding-block: 3rem 2rem;
     margin-block-start: 4rem;
     position: relative;
@@ -344,7 +341,7 @@
 }
 
 .co-footer-brand p {
-    color: #94a3b8;
+    color: #475569;
     font-size: 0.88rem;
     margin-block-start: 0.75rem;
     max-inline-size: 32ch;
@@ -355,7 +352,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #f8fafc;
+    color: #0f172a;
     margin-block-end: 0.85rem;
 }
 
@@ -368,18 +365,18 @@
 }
 
 .co-footer-col a {
-    color: #94a3b8;
+    color: #475569;
     font-size: 0.88rem;
     text-decoration: none;
     transition: color 0.16s ease;
 }
 
 .co-footer-col a:hover {
-    color: #f8fafc;
+    color: #7e22ce;
 }
 
 .co-footer-bottom {
-    border-block-start: 1px solid rgba(255, 255, 255, 0.07);
+    border-block-start: 1px solid #f1f5f9;
     padding-block-start: 1.25rem;
     display: flex;
     flex-wrap: wrap;

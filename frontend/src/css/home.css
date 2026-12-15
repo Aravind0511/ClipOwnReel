@@ -3,16 +3,16 @@
    ========================================================================== */
 
 :root {
-    --home-bg: #07080f;
-    --home-surface: rgba(16, 18, 30, 0.78);
-    --home-surface-hover: rgba(24, 27, 44, 0.92);
-    --home-border: rgba(255, 255, 255, 0.08);
-    --home-border-hover: rgba(255, 255, 255, 0.18);
-    --home-text: #f8fafc;
-    --home-muted: #94a3b8;
+    --home-bg: #f8fafc;
+    --home-surface: #ffffff;
+    --home-surface-hover: #ffffff;
+    --home-border: #e2e8f0;
+    --home-border-hover: #cbd5e1;
+    --home-text: #0f172a;
+    --home-muted: #475569;
     --home-dim: #64748b;
     --home-accent-grad: linear-gradient(135deg, #f97316 0%, #ec4899 50%, #a855f7 100%);
-    --home-accent-glow: 0 12px 32px -8px rgba(236, 72, 153, 0.45);
+    --home-accent-glow: 0 12px 32px -8px rgba(236, 72, 153, 0.38);
 }
 
 *, *::before, *::after {
@@ -56,8 +56,8 @@ body.home-body {
     position: absolute;
     inset: 0;
     background-image:
-        linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+        linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
     background-size: 44px 44px;
     mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, #000 35%, transparent 100%);
     -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, #000 35%, transparent 100%);
@@ -103,9 +103,9 @@ body.home-body {
     gap: 0.45rem;
     padding: 0.4rem 0.95rem;
     border-radius: 999px;
-    background: rgba(168, 85, 247, 0.12);
-    border: 1px solid rgba(168, 85, 247, 0.3);
-    color: #e9d5ff;
+    background: rgba(168, 85, 247, 0.1);
+    border: 1px solid rgba(168, 85, 247, 0.25);
+    color: #7e22ce;
     font-size: 0.82rem;
     font-weight: 600;
     margin-block-end: 1.5rem;
@@ -137,13 +137,11 @@ body.home-body {
 
 /* Central Launch Bar */
 .launch-card {
-    background: var(--home-surface);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
     border-radius: 20px;
     padding: 0.85rem;
-    box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.75);
+    box-shadow: 0 24px 60px -15px rgba(15, 23, 42, 0.12);
 }
 
 .launch-form {
@@ -157,11 +155,11 @@ body.home-body {
     display: flex;
     align-items: center;
     gap: 0.65rem;
-    background: rgba(9, 10, 17, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
     border-radius: 14px;
     padding: 0.35rem 0.65rem 0.35rem 1rem;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
 .launch-input-wrap:focus-within {
@@ -205,8 +203,8 @@ body.home-body {
     gap: 0.35rem;
     padding: 0.45rem 0.7rem;
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
     color: var(--home-muted);
     font-size: 0.82rem;
     font-weight: 500;
@@ -216,7 +214,7 @@ body.home-body {
 
 .launch-icon-btn:hover {
     color: var(--home-text);
-    background: rgba(255, 255, 255, 0.12);
+    background: #e2e8f0;
 }
 
 .launch-submit-btn {
@@ -319,8 +317,8 @@ body.home-body {
     gap: 0.35rem;
     padding: 0.35rem 0.75rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
     color: var(--home-muted);
     font-size: 0.78rem;
     font-weight: 500;
@@ -382,8 +380,8 @@ body.home-body {
 .product-card:hover {
     transform: translateY(-4px);
     background: var(--home-surface-hover);
-    border-color: var(--home-border-hover);
-    box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.65);
+    border-color: rgba(168, 85, 247, 0.45);
+    box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.14);
 }
 
 .product-card-top {
