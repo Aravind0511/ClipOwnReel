@@ -3,14 +3,14 @@
    ========================================================================== */
 
 :root {
-    --home-bg: #f8fafc;
-    --home-surface: #ffffff;
-    --home-surface-hover: #ffffff;
-    --home-border: #e2e8f0;
-    --home-border-hover: #cbd5e1;
-    --home-text: #0f172a;
-    --home-muted: #475569;
-    --home-dim: #64748b;
+    --home-bg: #f4efe6;
+    --home-surface: #faf7f2;
+    --home-surface-hover: #f7f2ea;
+    --home-border: #e2d7c5;
+    --home-border-hover: #d1c1a7;
+    --home-text: #2c241b;
+    --home-muted: #5c5042;
+    --home-dim: #786a59;
     --home-accent-grad: linear-gradient(135deg, #f97316 0%, #ec4899 50%, #a855f7 100%);
     --home-accent-glow: 0 12px 32px -8px rgba(236, 72, 153, 0.38);
 }
