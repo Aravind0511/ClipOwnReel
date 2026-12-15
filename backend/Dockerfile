@@ -10,13 +10,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install system FFmpeg, LibreOffice headless (for Office->PDF), fonts, and root CA certificates
+# Install system FFmpeg, LibreOffice headless, Tesseract OCR + language packs, Ghostscript, fonts, and CA certs
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        ffmpeg \
        libreoffice-writer \
        libreoffice-calc \
        libreoffice-impress \
+       tesseract-ocr \
+       tesseract-ocr-eng \
+       tesseract-ocr-hin \
+       tesseract-ocr-tam \
+       tesseract-ocr-spa \
+       tesseract-ocr-fra \
+       tesseract-ocr-deu \
+       ghostscript \
        fonts-dejavu-core \
        fonts-liberation \
        fonts-crosextra-carlito \

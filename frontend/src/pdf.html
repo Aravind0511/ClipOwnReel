@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Free Online PDF Converter | ClipOwn</title>
-    <meta name="description" content="Convert PDF documents to different formats and turn images and documents into PDF files easily with ClipOwn PDF Converter.">
+    <title>ClipOwn PDF Tools — Free Online PDF Suite</title>
+    <meta name="description" content="Merge, split, compress, edit, sign, protect, OCR, and convert PDF documents online for free with ClipOwn PDF Tools.">
     <link rel="canonical" href="https://clipownweb.com/pdf">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Free Online PDF Converter | ClipOwn">
-    <meta property="og:description" content="Convert PDF documents to Word, Excel, PowerPoint, JPG, PNG, TXT and turn images or documents into PDF.">
+    <meta property="og:title" content="ClipOwn PDF Tools — Free Online PDF Suite">
+    <meta property="og:description" content="Every tool you need to organize, optimize, convert, edit, sign, protect, and OCR PDFs in one place.">
     <meta property="og:url" content="https://clipownweb.com/pdf">
     <meta property="og:image" content="static/images/clipown-logo.jpg">
     <link rel="icon" type="image/png" href="static/images/favicon.png?v=2">
@@ -17,8 +17,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/shared-nav.css?v=20261215-v4">
-    <link rel="stylesheet" href="static/css/pdf.css?v=20261215-v4">
+    <link rel="stylesheet" href="static/css/shared-nav.css?v=20261215-v5">
+    <link rel="stylesheet" href="static/css/pdf.css?v=20261215-v5">
 </head>
 <body class="pdf-body">
     <header class="co-header">
@@ -34,7 +34,7 @@
                     <li><a href="/" class="co-nav-link" data-route="/">Home</a></li>
                     <li><a href="/reels" class="co-nav-link" data-route="/reels">Reels</a></li>
                     <li><a href="/music" class="co-nav-link" data-route="/music">Music</a></li>
-                    <li><a href="/pdf" class="co-nav-link" data-route="/pdf">PDF Converter</a></li>
+                    <li><a href="/pdf" class="co-nav-link" data-route="/pdf">PDF Tools</a></li>
                     <li><a href="/tools" class="co-nav-link" data-route="/tools">Tools</a></li>
                 </ul>
                 <div class="co-nav-actions">
@@ -48,23 +48,58 @@
 
     <main class="pdf-container">
         <section class="pdf-hero">
-            <h1>Free Online <span class="pdf-gradient-text">PDF Converter</span></h1>
-            <p>Convert PDF documents to different formats and turn images and documents into PDF files easily.</p>
-            <div class="pdf-filter-pills" role="tablist" aria-label="Filter PDF conversion tools">
-                <button type="button" class="pdf-filter-pill is-active" data-filter="all">All Tools</button>
-                <button type="button" class="pdf-filter-pill" data-filter="to-pdf">Convert to PDF</button>
-                <button type="button" class="pdf-filter-pill" data-filter="from-pdf">Convert from PDF</button>
+            <h1>Every tool you need to work with <span class="pdf-gradient-text">PDFs</span> in one place</h1>
+            <p>Organize, compress, convert, edit, sign, protect, and OCR your PDF documents securely in your browser with zero sign-up.</p>
+            <div class="pdf-filter-pills" role="tablist" aria-label="PDF Tool Categories">
+                <button type="button" class="pdf-filter-pill is-active" data-filter="all">All</button>
+                <button type="button" class="pdf-filter-pill" data-filter="workflows">Workflows</button>
+                <button type="button" class="pdf-filter-pill" data-filter="organize">Organize PDF</button>
+                <button type="button" class="pdf-filter-pill" data-filter="optimize">Optimize PDF</button>
+                <button type="button" class="pdf-filter-pill" data-filter="convert">Convert PDF</button>
+                <button type="button" class="pdf-filter-pill" data-filter="edit">Edit PDF</button>
+                <button type="button" class="pdf-filter-pill" data-filter="security">PDF Security</button>
+                <button type="button" class="pdf-filter-pill" data-filter="intelligence">PDF Intelligence</button>
             </div>
         </section>
 
-        <section id="toPdfSection" class="pdf-category">
-            <h2 class="pdf-category-title"><i data-lucide="file-plus" aria-hidden="true"></i> Convert to PDF</h2>
-            <div id="toPdfGrid" class="pdf-tools-grid"></div>
+        <section id="sec-workflows" class="pdf-category" data-cat="workflows">
+            <h2 class="pdf-category-title"><i data-lucide="workflow" aria-hidden="true"></i> Workflows</h2>
+            <div id="grid-workflows" class="pdf-workflows-grid"></div>
         </section>
 
-        <section id="fromPdfSection" class="pdf-category">
+        <section id="sec-organize" class="pdf-category" data-cat="organize">
+            <h2 class="pdf-category-title"><i data-lucide="layers" aria-hidden="true"></i> Organize PDF</h2>
+            <div id="grid-organize" class="pdf-tools-grid"></div>
+        </section>
+
+        <section id="sec-optimize" class="pdf-category" data-cat="optimize">
+            <h2 class="pdf-category-title"><i data-lucide="minimize-2" aria-hidden="true"></i> Optimize PDF</h2>
+            <div id="grid-optimize" class="pdf-tools-grid"></div>
+        </section>
+
+        <section id="sec-edit" class="pdf-category" data-cat="edit">
+            <h2 class="pdf-category-title"><i data-lucide="edit-3" aria-hidden="true"></i> Edit PDF</h2>
+            <div id="grid-edit" class="pdf-tools-grid"></div>
+        </section>
+
+        <section id="sec-security" class="pdf-category" data-cat="security">
+            <h2 class="pdf-category-title"><i data-lucide="shield-check" aria-hidden="true"></i> PDF Security</h2>
+            <div id="grid-security" class="pdf-tools-grid"></div>
+        </section>
+
+        <section id="sec-intelligence" class="pdf-category" data-cat="intelligence">
+            <h2 class="pdf-category-title"><i data-lucide="scan-text" aria-hidden="true"></i> PDF Intelligence</h2>
+            <div id="grid-intelligence" class="pdf-tools-grid"></div>
+        </section>
+
+        <section id="sec-to-pdf" class="pdf-category" data-cat="convert">
+            <h2 class="pdf-category-title"><i data-lucide="file-plus" aria-hidden="true"></i> Convert to PDF</h2>
+            <div id="grid-to-pdf" class="pdf-tools-grid"></div>
+        </section>
+
+        <section id="sec-from-pdf" class="pdf-category" data-cat="convert">
             <h2 class="pdf-category-title"><i data-lucide="file-output" aria-hidden="true"></i> Convert from PDF</h2>
-            <div id="fromPdfGrid" class="pdf-tools-grid"></div>
+            <div id="grid-from-pdf" class="pdf-tools-grid"></div>
         </section>
     </main>
 
@@ -77,44 +112,65 @@
         </div>
     </footer>
 
-    <script src="static/js/shared-nav.js"></script>
-    <script src="static/js/pdf-tools-config.js"></script>
+    <script src="static/js/shared-nav.js?v=20261215-v5"></script>
+    <script src="static/js/pdf-tools-config.js?v=20261215-v5"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const toGrid = document.getElementById('toPdfGrid');
-            const fromGrid = document.getElementById('fromPdfGrid');
-            const toSec = document.getElementById('toPdfSection');
-            const fromSec = document.getElementById('fromPdfSection');
-            const colorMap = {
-                'word-to-pdf': 'word', 'pdf-to-word': 'word',
-                'excel-to-pdf': 'excel', 'pdf-to-excel': 'excel',
-                'powerpoint-to-pdf': 'ppt', 'pdf-to-powerpoint': 'ppt',
-                'jpg-to-pdf': 'img', 'jpeg-to-pdf': 'img', 'png-to-pdf': 'img', 'webp-to-pdf': 'img',
-                'html-to-pdf': 'code', 'txt-to-pdf': 'code', 'pdf-to-txt': 'code',
-            };
             const tools = window.ClipOwnPDFTools || {};
+            const workflows = window.ClipOwnPDFWorkflows || [];
+
+            const grids = {
+                organize: document.getElementById('grid-organize'),
+                optimize: document.getElementById('grid-optimize'),
+                edit: document.getElementById('grid-edit'),
+                security: document.getElementById('grid-security'),
+                intelligence: document.getElementById('grid-intelligence'),
+                'to-pdf': document.getElementById('grid-to-pdf'),
+                'from-pdf': document.getElementById('grid-from-pdf'),
+            };
+
             Object.values(tools).forEach((t) => {
+                const target = grids[t.category];
+                if (!target) return;
                 const card = document.createElement('a');
                 card.href = `/pdf/${t.slug}`;
                 card.className = 'pdf-tool-card';
-                const col = colorMap[t.slug] || 'pdf';
                 card.innerHTML = `
-                    <span class="pdf-tool-icon" data-color="${col}" aria-hidden="true"><i data-lucide="${t.icon}"></i></span>
+                    <span class="pdf-tool-icon" data-color="${t.color || 'pdf'}" aria-hidden="true"><i data-lucide="${t.icon}"></i></span>
                     <h3>${t.title}</h3>
                     <p>${t.description}</p>
                 `;
-                if (t.category === 'to-pdf' && toGrid) toGrid.appendChild(card);
-                else if (t.category === 'from-pdf' && fromGrid) fromGrid.appendChild(card);
+                target.appendChild(card);
             });
+
+            const wfGrid = document.getElementById('grid-workflows');
+            if (wfGrid) {
+                workflows.forEach((wf) => {
+                    const card = document.createElement('div');
+                    card.className = 'pdf-workflow-card';
+                    const stepsHtml = wf.steps.map((s) => `<a href="${s.href}" class="pdf-workflow-step">${s.label}</a>`).join('');
+                    card.innerHTML = `
+                        <h3>${wf.title}</h3>
+                        <p>${wf.description}</p>
+                        <div class="pdf-workflow-steps">${stepsHtml}</div>
+                    `;
+                    wfGrid.appendChild(card);
+                });
+            }
+
+            const sections = document.querySelectorAll('.pdf-category[data-cat]');
             document.querySelectorAll('.pdf-filter-pill[data-filter]').forEach((pill) => {
                 pill.addEventListener('click', () => {
                     document.querySelectorAll('.pdf-filter-pill').forEach((p) => p.classList.remove('is-active'));
                     pill.classList.add('is-active');
-                    const f = pill.getAttribute('data-filter');
-                    if (toSec) toSec.hidden = f === 'from-pdf';
-                    if (fromSec) fromSec.hidden = f === 'to-pdf';
+                    const filter = pill.getAttribute('data-filter');
+                    sections.forEach((sec) => {
+                        const cat = sec.getAttribute('data-cat');
+                        sec.hidden = filter !== 'all' && cat !== filter;
+                    });
                 });
             });
+
             if (window.lucide) window.lucide.createIcons();
         });
     </script>

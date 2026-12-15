@@ -284,10 +284,12 @@ app = FastAPI(
     debug=False,
 )
 
-# Mount ClipOwn Platform Detection API router
+# Mount ClipOwn Platform Detection & PDF Tools API routers
 from routes.platform import router as platform_router
+from routes.pdf_tools import router as pdf_tools_router
 
 app.include_router(platform_router)
+app.include_router(pdf_tools_router)
 
 # Mount ClipOwn PDF Converter API router (works both in standalone backend/ Docker and repo root)
 try:

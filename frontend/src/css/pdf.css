@@ -115,8 +115,21 @@ body.pdf-body .co-mobile-toggle {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.6rem;
+    gap: 0.55rem;
     margin-block-start: 1.5rem;
+}
+
+@media (max-width: 780px) {
+    .pdf-filter-pills {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+        padding-block-end: 0.4rem;
+        -webkit-overflow-scrolling: touch;
+    }
+    .pdf-filter-pill {
+        flex-shrink: 0;
+    }
 }
 
 .pdf-filter-pill {
@@ -202,6 +215,191 @@ body.pdf-body .co-mobile-toggle {
 .pdf-tool-icon[data-color="ppt"] { background: #ea580c; }
 .pdf-tool-icon[data-color="img"] { background: #d97706; }
 .pdf-tool-icon[data-color="code"] { background: #7c3aed; }
+.pdf-tool-icon[data-color="org"] { background: #ef4444; }
+.pdf-tool-icon[data-color="opt"] { background: #16a34a; }
+.pdf-tool-icon[data-color="edit"] { background: #7c3aed; }
+.pdf-tool-icon[data-color="sec"] { background: #0f172a; }
+.pdf-tool-icon[data-color="intel"] { background: #0284c7; }
+
+/* Workflows Grid */
+.pdf-workflows-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.pdf-workflow-card {
+    background: #ffffff;
+    border: 1px solid var(--pdf-border);
+    border-radius: 16px;
+    padding: 1.25rem;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+.pdf-workflow-card h3 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.08rem;
+    margin-block-end: 0.35rem;
+}
+
+.pdf-workflow-card p {
+    color: var(--pdf-muted);
+    font-size: 0.85rem;
+    margin-block-end: 0.85rem;
+}
+
+.pdf-workflow-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.pdf-workflow-step {
+    padding: 0.35rem 0.8rem;
+    border-radius: 999px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pdf-workflow-step:hover {
+    background: var(--pdf-red);
+    color: #ffffff;
+}
+
+/* Interactive PDF Page Grid & Canvas Editor */
+.pdf-interactive-panel {
+    margin-block-start: 1.25rem;
+    padding: 1rem;
+    border-radius: 16px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+.pdf-interactive-panel[hidden] {
+    display: none;
+}
+
+.pdf-thumb-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    gap: 0.75rem;
+}
+
+.pdf-page-card {
+    background: #ffffff;
+    border: 2px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: grab;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.pdf-page-card.is-selected {
+    border-color: var(--pdf-red);
+    background: #fff5f5;
+}
+
+.pdf-page-card canvas {
+    max-inline-size: 100%;
+    block-size: auto;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+}
+
+.pdf-page-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    inline-size: 100%;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--pdf-muted);
+}
+
+.pdf-editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-block-end: 0.85rem;
+}
+
+.pdf-tool-btn {
+    padding: 0.4rem 0.75rem;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #1f2937;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pdf-tool-btn.is-active {
+    background: var(--pdf-red);
+    border-color: var(--pdf-red);
+    color: #ffffff;
+}
+
+.pdf-canvas-stage {
+    position: relative;
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.pdf-canvas-stage canvas {
+    display: block;
+}
+
+#pdfOverlayCanvas {
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+}
+
+.pdf-sig-pad {
+    inline-size: 100%;
+    max-inline-size: 420px;
+    block-size: 140px;
+    background: #ffffff;
+    border: 1.5px dashed #94a3b8;
+    border-radius: 12px;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.pdf-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 0.6rem;
+    margin-block: 0.75rem;
+}
+
+.pdf-stat-box {
+    background: #ffffff;
+    border: 1px solid #a7f3d0;
+    border-radius: 10px;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.82rem;
+}
+
+.pdf-stat-box strong {
+    display: block;
+    font-size: 0.96rem;
+    color: #065f46;
+}
 
 .pdf-tool-card h3 {
     font-family: 'Outfit', sans-serif;

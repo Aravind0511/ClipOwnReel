@@ -120,7 +120,7 @@ test('1. Frontend production build (clean + VITE_API_BASE_URL trailing-slash str
   // Restore clean same-origin build (no Catalyst/Render/example URLs)
   const cleanBuild = runNpm(['run', 'build']);
   assert.equal(cleanBuild.status, 0, `Clean build failed: ${cleanBuild.stderr || cleanBuild.stdout}`);
-  assert.match(cleanBuild.stdout, /21 core assets verified/);
+  assert.match(cleanBuild.stdout, /32 core assets verified/);
 
   const cleanConfig = fs.readFileSync(path.join(DIST_DIR, 'config.js'), 'utf8');
   assert.match(cleanConfig, /"API_BASE_URL":\s*""/);

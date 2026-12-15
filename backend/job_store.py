@@ -10,8 +10,8 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-JOB_TTL_SECONDS = int(os.environ.get("PDF_JOB_TTL_SECONDS", "900"))
-BASE_TEMP_DIR = os.path.join(tempfile.gettempdir(), "clipown_pdf_jobs")
+JOB_TTL_SECONDS = int(os.environ.get("PDF_JOB_TTL_SECONDS", "1800"))
+BASE_TEMP_DIR = os.environ.get("PDF_TEMP_DIR") or os.path.join(tempfile.gettempdir(), "clipown_pdf_jobs")
 
 _jobs: Dict[str, Dict[str, Any]] = {}
 _rate_buckets: Dict[str, List[float]] = {}
@@ -46,6 +46,7 @@ def create_job(conversion_type: str) -> Dict[str, Any]:
         "output_filename": None,
         "output_size": 0,
         "media_type": "application/octet-stream",
+        "stats": None,
         "error": None,
         "created_at": time.time(),
     }

@@ -129,8 +129,8 @@
 
         <div class="highlight-grid">
             <div class="highlight-card">
-                <strong>15-Minute Max Retention</strong>
-                <span>Abandoned or un-downloaded files are automatically deleted after 15 minutes (900 seconds).</span>
+                <strong>30-Minute Max Retention</strong>
+                <span>Abandoned or un-downloaded files are automatically deleted after 30 minutes (1800 seconds).</span>
             </div>
             <div class="highlight-card">
                 <strong>Immediate Deletion</strong>
@@ -150,11 +150,11 @@
             <li><strong>No Account Required:</strong> You do not need to register or sign in to use ClipOwn PDF Tools.</li>
         </ul>
 
-        <h2>2. Cloud Retention Time (15-Minute Automatic Cleanup)</h2>
+        <h2>2. Cloud Retention Time (30-Minute Automatic Cleanup)</h2>
         <ul>
-            <li><strong>On Download:</strong> Immediately after your converted file finishes streaming to your browser, a background cleanup task deletes the entire temporary job directory.</li>
-            <li><strong>On Cancel:</strong> Clicking <em>Cancel</em> invokes <code>DELETE /api/convert/jobs/{job_id}</code>, immediately removing all temporary input and output files.</li>
-            <li><strong>Automatic Expiration:</strong> Any un-downloaded or abandoned job is automatically purged after <strong>15 minutes (900 seconds)</strong>, or sooner when the Cloud Run instance scales down or restarts.</li>
+            <li><strong>On Download:</strong> Immediately after your processed file finishes streaming to your browser, a background cleanup task deletes the entire temporary job directory.</li>
+            <li><strong>On Cancel:</strong> Clicking <em>Cancel</em> invokes <code>DELETE /api/pdf/jobs/{job_id}</code> (or <code>/api/convert/jobs/{job_id}</code>), immediately removing all temporary input and output files.</li>
+            <li><strong>Automatic Expiration:</strong> Any un-downloaded or abandoned job is automatically purged after <strong>30 minutes (1800 seconds)</strong>, or sooner when the Cloud Run instance scales down or restarts.</li>
         </ul>
 
         <h2>3. Applicable Laws, Copyright &amp; User Responsibilities</h2>

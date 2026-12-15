@@ -17,8 +17,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="/static/css/shared-nav.css?v=20261215-v4">
-    <link rel="stylesheet" href="/static/css/pdf.css?v=20261215-v4">
+    <link rel="stylesheet" href="/static/css/shared-nav.css?v=20261215-v5">
+    <link rel="stylesheet" href="/static/css/pdf.css?v=20261215-v5">
 </head>
 <body class="pdf-body" data-pdf-tool="{{SLUG}}">
     <header class="co-header">
@@ -34,7 +34,7 @@
                     <li><a href="/" class="co-nav-link" data-route="/">Home</a></li>
                     <li><a href="/reels" class="co-nav-link" data-route="/reels">Reels</a></li>
                     <li><a href="/music" class="co-nav-link" data-route="/music">Music</a></li>
-                    <li><a href="/pdf" class="co-nav-link" data-route="/pdf">PDF Converter</a></li>
+                    <li><a href="/pdf" class="co-nav-link" data-route="/pdf">PDF Tools</a></li>
                     <li><a href="/tools" class="co-nav-link" data-route="/tools">Tools</a></li>
                 </ul>
                 <div class="co-nav-actions">
@@ -49,12 +49,12 @@
     <main class="pdf-container">
         <nav class="pdf-breadcrumbs" aria-label="Breadcrumb">
             <a href="/">Home</a> <span>/</span>
-            <a href="/pdf">PDF Converter</a> <span>/</span>
+            <a href="/pdf">PDF Tools</a> <span>/</span>
             <span>{{TITLE}}</span>
         </nav>
 
         <section class="pdf-hero">
-            <h1>{{TITLE}} <span class="pdf-gradient-text">Converter</span></h1>
+            <h1>{{TITLE}} <span class="pdf-gradient-text">Online</span></h1>
             <p>{{SEO_DESCRIPTION}}</p>
         </section>
 
@@ -74,7 +74,7 @@
                         <button type="button" id="pdfClearAllBtn" class="pdf-btn-ghost" hidden>Clear All Files</button>
                         <button type="button" id="pdfConvertBtn" class="pdf-convert-btn" disabled>
                             <i data-lucide="zap" aria-hidden="true"></i>
-                            <span>Convert Now</span>
+                            <span id="pdfActionLabel">Process PDF</span>
                         </button>
                     </div>
                 </div>
@@ -88,6 +88,8 @@
                 </div>
             </div>
 
+            <div id="pdfInteractivePanel" class="pdf-interactive-panel" hidden></div>
+
             <div id="pdfProgressBox" class="pdf-progress-box" hidden>
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
                     <span id="pdfProgressStage">Processing...</span>
@@ -99,12 +101,13 @@
             </div>
 
             <div id="pdfResultBox" class="pdf-result-box" hidden>
-                <p><strong>Conversion Completed!</strong> <span id="pdfResultName"></span> (<span id="pdfResultSize"></span>)</p>
+                <p><strong>Completed!</strong> <span id="pdfResultName"></span> (<span id="pdfResultSize"></span>)</p>
+                <div id="pdfStatsContainer"></div>
                 <div class="pdf-actions-row">
                     <a id="pdfDownloadBtn" href="#" class="pdf-convert-btn">Download File</a>
                     <div style="display:flex;gap:0.5rem;">
-                        <button type="button" id="pdfConvertAnotherBtn" class="pdf-btn-ghost">Convert Another File</button>
-                        <a href="/pdf" class="pdf-btn-ghost">Back to PDF Converter</a>
+                        <button type="button" id="pdfConvertAnotherBtn" class="pdf-btn-ghost">Process Another File</button>
+                        <a href="/pdf" class="pdf-btn-ghost">Back to PDF Tools</a>
                     </div>
                 </div>
             </div>
@@ -114,13 +117,16 @@
 
         <section class="pdf-seo-section">
             <h2>About {{TITLE}}</h2>
-            <p>{{SEO_DESCRIPTION}} All uploaded files are processed in isolated temporary directories and automatically deleted after conversion.</p>
+            <p>{{SEO_DESCRIPTION}} All uploaded files are processed in isolated temporary directories and automatically deleted after download or expiration.</p>
             <div class="pdf-related-links">
                 <a href="/pdf" class="pdf-related-link">All PDF Tools</a>
-                <a href="/pdf/jpg-to-pdf" class="pdf-related-link">JPG to PDF</a>
-                <a href="/pdf/word-to-pdf" class="pdf-related-link">Word to PDF</a>
-                <a href="/pdf/pdf-to-jpg" class="pdf-related-link">PDF to JPG</a>
-                <a href="/pdf/pdf-to-word" class="pdf-related-link">PDF to Word</a>
+                <a href="/pdf/merge-pdf" class="pdf-related-link">Merge PDF</a>
+                <a href="/pdf/split-pdf" class="pdf-related-link">Split PDF</a>
+                <a href="/pdf/compress-pdf" class="pdf-related-link">Compress PDF</a>
+                <a href="/pdf/edit-pdf" class="pdf-related-link">Edit PDF</a>
+                <a href="/pdf/sign-pdf" class="pdf-related-link">Sign PDF</a>
+                <a href="/pdf/protect-pdf" class="pdf-related-link">Protect PDF</a>
+                <a href="/pdf/ocr-pdf" class="pdf-related-link">OCR PDF</a>
             </div>
         </section>
     </main>
@@ -135,8 +141,9 @@
     </footer>
 
     <script src="/config.js"></script>
-    <script src="/static/js/shared-nav.js?v=20261215-v4"></script>
-    <script src="/static/js/pdf-tools-config.js?v=20261215-v4"></script>
-    <script src="/static/js/pdf-converter.js?v=20261215-v4"></script>
+    <script src="/static/js/shared-nav.js?v=20261215-v5"></script>
+    <script src="/static/js/pdf-tools-config.js?v=20261215-v5"></script>
+    <script src="/static/js/pdf-preview.js?v=20261215-v5"></script>
+    <script src="/static/js/pdf-converter.js?v=20261215-v5"></script>
 </body>
 </html>
