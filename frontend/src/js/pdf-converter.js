@@ -19,6 +19,67 @@
         return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
     }
 
+    let pdfLibPromise = null;
+    function loadPdfLib() {
+        if (window.PDFLib) return Promise.resolve(window.PDFLib);
+        if (pdfLibPromise) return pdfLibPromise;
+        pdfLibPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+            s.onload = () => (window.PDFLib ? resolve(window.PDFLib) : reject(new Error('pdf-lib failed to load.')));
+            s.onerror = () => reject(new Error('Unable to load PDF editor library.'));
+            document.head.appendChild(s);
+        });
+        return pdfLibPromise;
+    }
+
+    function hexToRgbTuple(hex) {
+        const clean = String(hex || '#111827').replace('#', '');
+        const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0');
+        const n = parseInt(full, 16);
+        return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+
+    async function applyReplaceTextClientSide(file, replaceOps) {
+        const PDFLib = await loadPdfLib();
+        const buf = await file.arrayBuffer();
+        const pdfDoc = await PDFLib.PDFDocument.load(buf);
+        const helv = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+        const pages = pdfDoc.getPages();
+
+        for (const op of replaceOps) {
+            const pageIdx = Math.max(0, Math.min(pages.length - 1, (Number(op.page) || 1) - 1));
+            const page = pages[pageIdx];
+            if (!page) continue;
+            const { height } = page.getSize();
+            const rectW = Math.max(6, (Number(op.x2) || 0) - (Number(op.x1) || 0));
+            const rectH = Math.max(6, (Number(op.y2) || 0) - (Number(op.y1) || 0));
+            const rectY = height - (Number(op.y2) || 0);
+            const [br, bg, bb] = hexToRgbTuple(op.bg_color || '#ffffff');
+            page.drawRectangle({
+                x: Number(op.x1) || 0,
+                y: rectY,
+                width: rectW,
+                height: rectH,
+                color: PDFLib.rgb(br, bg, bb),
+            });
+            const newText = String(op.text || '').trim();
+            if (newText) {
+                const [tr, tg, tb] = hexToRgbTuple(op.color || '#111827');
+                page.drawText(newText, {
+                    x: Number(op.x) || Number(op.x1) || 0,
+                    y: height - (Number(op.y) || Number(op.y2) || 0),
+                    size: Math.max(6, Math.min(96, Number(op.font_size) || 12)),
+                    font: helv,
+                    color: PDFLib.rgb(tr, tg, tb),
+                });
+            }
+        }
+
+        const savedBytes = await pdfDoc.save();
+        return new File([savedBytes], file.name, { type: 'application/pdf' });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         if (window.lucide) window.lucide.createIcons();
 
@@ -227,6 +288,7 @@
                 currentPage = 1;
                 editorOps = [];
                 redoOps = [];
+                activeDrawTool = ui === 'canvas-highlight' ? 'highlight' : (ui === 'canvas-editor' ? 'edit-text' : 'text');
                 await drawInteractiveCanvas(ui);
             } else {
                 interactivePanel.hidden = true;
@@ -312,30 +374,98 @@
         async function drawInteractiveCanvas(ui) {
             const isSign = ui === 'sign';
             const isPlacement = ui === 'add-text' || ui === 'add-images' || isSign;
-            activeDrawTool = ui === 'canvas-highlight' ? 'highlight' : 'text';
+            const isEditor = ui === 'canvas-editor';
+            if (!activeDrawTool) {
+                activeDrawTool = ui === 'canvas-highlight' ? 'highlight' : (isEditor ? 'edit-text' : 'text');
+            }
+
+            const existingColor = (document.getElementById('edColor') || {}).value || (ui === 'canvas-highlight' ? '#fde047' : '#111827');
+            const existingFontSize = (document.getElementById('edFontSize') || {}).value || '14';
 
             interactivePanel.innerHTML = `
                 <div class="pdf-editor-toolbar">
-                    <button type="button" id="edPrev" class="pdf-tool-btn">← Prev</button>
-                    <span id="edPageInfo" style="font-size:0.84rem;font-weight:700;">Page ${currentPage} / ${pdfDoc.numPages}</span>
-                    <button type="button" id="edNext" class="pdf-tool-btn">Next →</button>
-                    <button type="button" id="edZoomOut" class="pdf-tool-btn">−</button>
-                    <button type="button" id="edZoomIn" class="pdf-tool-btn">+</button>
+                    <div class="pdf-toolbar-group" aria-label="Page and zoom controls">
+                        <button type="button" id="edPrev" class="pdf-tool-btn" title="Previous page">
+                            <i data-lucide="chevron-left" aria-hidden="true"></i>
+                        </button>
+                        <span id="edPageInfo" class="pdf-page-badge">Page ${currentPage} / ${pdfDoc.numPages}</span>
+                        <button type="button" id="edNext" class="pdf-tool-btn" title="Next page">
+                            <i data-lucide="chevron-right" aria-hidden="true"></i>
+                        </button>
+                        <span class="pdf-toolbar-sep" aria-hidden="true"></span>
+                        <button type="button" id="edZoomOut" class="pdf-tool-btn" title="Zoom out">
+                            <i data-lucide="zoom-out" aria-hidden="true"></i>
+                        </button>
+                        <span class="pdf-zoom-badge">${Math.round(viewerZoom * 100)}%</span>
+                        <button type="button" id="edZoomIn" class="pdf-tool-btn" title="Zoom in">
+                            <i data-lucide="zoom-in" aria-hidden="true"></i>
+                        </button>
+                    </div>
                     ${!isPlacement ? `
-                        <button type="button" class="pdf-tool-btn ${activeDrawTool === 'text' ? 'is-active' : ''}" data-edtool="text">Text</button>
-                        <button type="button" class="pdf-tool-btn ${activeDrawTool === 'highlight' ? 'is-active' : ''}" data-edtool="highlight">Highlight</button>
-                        <button type="button" class="pdf-tool-btn" data-edtool="underline">Underline</button>
-                        <button type="button" class="pdf-tool-btn" data-edtool="strikeout">Strike</button>
-                        <button type="button" class="pdf-tool-btn" data-edtool="draw">Draw</button>
-                        <button type="button" class="pdf-tool-btn" data-edtool="rect">Rect</button>
-                        <button type="button" class="pdf-tool-btn" data-edtool="circle">Circle</button>
-                        <button type="button" class="pdf-tool-btn" data-edtool="arrow">Arrow</button>
-                        <button type="button" class="pdf-tool-btn" data-edtool="note">Note</button>
-                        <input type="color" id="edColor" value="${ui === 'canvas-highlight' ? '#fde047' : '#e5322d'}" title="Color">
-                        <button type="button" id="edUndo" class="pdf-tool-btn">Undo</button>
-                        <button type="button" id="edRedo" class="pdf-tool-btn">Redo</button>
-                    ` : `<span style="font-size:0.8rem;color:#4b5563;">Click anywhere on the page preview to set X/Y placement</span>`}
+                        <div class="pdf-toolbar-group" aria-label="Editing tools">
+                            ${isEditor ? `
+                                <button type="button" class="pdf-tool-btn ${activeDrawTool === 'edit-text' ? 'is-active' : ''}" data-edtool="edit-text" title="Click existing PDF text to edit it in place">
+                                    <i data-lucide="text-cursor-input" aria-hidden="true"></i><span>Edit Text</span>
+                                </button>
+                            ` : ''}
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'text' ? 'is-active' : ''}" data-edtool="text" title="Add new text anywhere">
+                                <i data-lucide="type" aria-hidden="true"></i><span>Add Text</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'highlight' ? 'is-active' : ''}" data-edtool="highlight" title="Highlight region">
+                                <i data-lucide="highlighter" aria-hidden="true"></i><span>Highlight</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'underline' ? 'is-active' : ''}" data-edtool="underline" title="Underline">
+                                <i data-lucide="underline" aria-hidden="true"></i><span>Underline</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'strikeout' ? 'is-active' : ''}" data-edtool="strikeout" title="Strikethrough">
+                                <i data-lucide="strikethrough" aria-hidden="true"></i><span>Strike</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'draw' ? 'is-active' : ''}" data-edtool="draw" title="Freehand draw">
+                                <i data-lucide="pen-tool" aria-hidden="true"></i><span>Draw</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'rect' ? 'is-active' : ''}" data-edtool="rect" title="Rectangle">
+                                <i data-lucide="square" aria-hidden="true"></i><span>Rect</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'circle' ? 'is-active' : ''}" data-edtool="circle" title="Circle / Ellipse">
+                                <i data-lucide="circle" aria-hidden="true"></i><span>Circle</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'arrow' ? 'is-active' : ''}" data-edtool="arrow" title="Arrow">
+                                <i data-lucide="arrow-up-right" aria-hidden="true"></i><span>Arrow</span>
+                            </button>
+                            <button type="button" class="pdf-tool-btn ${activeDrawTool === 'note' ? 'is-active' : ''}" data-edtool="note" title="Sticky note">
+                                <i data-lucide="message-square-plus" aria-hidden="true"></i><span>Note</span>
+                            </button>
+                        </div>
+                        <div class="pdf-toolbar-group" aria-label="Style and history">
+                            <div class="pdf-color-swatches" role="group" aria-label="Quick colors">
+                                <button type="button" class="pdf-swatch" data-swatch="#111827" style="background:#111827" title="Ink Black"></button>
+                                <button type="button" class="pdf-swatch" data-swatch="#e5322d" style="background:#e5322d" title="Red"></button>
+                                <button type="button" class="pdf-swatch" data-swatch="#2563eb" style="background:#2563eb" title="Blue"></button>
+                                <button type="button" class="pdf-swatch" data-swatch="#16a34a" style="background:#16a34a" title="Green"></button>
+                                <button type="button" class="pdf-swatch" data-swatch="#fde047" style="background:#fde047" title="Highlight Yellow"></button>
+                            </div>
+                            <input type="color" id="edColor" class="pdf-color-input" value="${existingColor}" title="Custom color">
+                            <select id="edFontSize" class="pdf-font-select" title="Text font size">
+                                ${[10, 12, 14, 16, 18, 22, 28, 36].map((sz) => `<option value="${sz}" ${String(sz) === String(existingFontSize) ? 'selected' : ''}>${sz}pt</option>`).join('')}
+                            </select>
+                            <span class="pdf-toolbar-sep" aria-hidden="true"></span>
+                            <button type="button" id="edUndo" class="pdf-tool-btn" title="Undo last edit">
+                                <i data-lucide="undo-2" aria-hidden="true"></i><span>Undo</span>
+                            </button>
+                            <button type="button" id="edRedo" class="pdf-tool-btn" title="Redo">
+                                <i data-lucide="redo-2" aria-hidden="true"></i><span>Redo</span>
+                            </button>
+                            <span id="edCountBadge" class="pdf-edits-badge" title="Total edits queued">${editorOps.length} edits</span>
+                        </div>
+                    ` : `<span class="pdf-placement-hint">Click anywhere on the page preview below to set X/Y placement</span>`}
                 </div>
+                ${!isPlacement && isEditor ? `
+                    <div id="edModeHint" class="pdf-editor-hint">
+                        ${activeDrawTool === 'edit-text'
+                            ? '<strong>Edit Text mode:</strong> Click any existing text on the page below to edit or replace it inline.'
+                            : '<strong>Annotation mode:</strong> Click or drag on the page below. Switch to <em>Edit Text</em> anytime to modify existing PDF text.'}
+                    </div>
+                ` : ''}
                 ${isSign ? `
                     <div style="margin-block-end:0.85rem;">
                         <p style="font-size:0.82rem;font-weight:600;margin-block-end:0.35rem;">Draw Signature Below (mouse or touch):</p>
@@ -343,15 +473,37 @@
                         <div style="margin-block-start:0.35rem;"><button type="button" id="sigClearBtn" class="pdf-btn-ghost">Clear Signature</button></div>
                     </div>
                 ` : ''}
-                <div class="pdf-canvas-stage">
-                    <canvas id="pdfBaseCanvas"></canvas>
-                    <canvas id="pdfOverlayCanvas"></canvas>
+                <div class="pdf-studio-viewport">
+                    <div id="pdfCanvasStage" class="pdf-canvas-stage">
+                        <canvas id="pdfBaseCanvas"></canvas>
+                        <canvas id="pdfOverlayCanvas"></canvas>
+                        <div id="pdfTextLayer" class="pdf-text-layer ${activeDrawTool === 'edit-text' ? 'is-editable' : ''}"></div>
+                        <div id="pdfInlineEditor" class="pdf-inline-editor" hidden>
+                            <input type="text" id="pdfInlineInput" class="pdf-inline-input" placeholder="Type text...">
+                            <button type="button" id="pdfInlineSave" class="pdf-inline-save" title="Apply (Enter)">Apply</button>
+                            <button type="button" id="pdfInlineDelete" class="pdf-inline-delete" title="Delete this text" hidden>Delete</button>
+                            <button type="button" id="pdfInlineCancel" class="pdf-inline-cancel" title="Cancel (Esc)">&times;</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="pdf-studio-status">
+                    <span>Page ${currentPage} of ${pdfDoc.numPages} &bull; Zoom ${Math.round(viewerZoom * 100)}%</span>
+                    <span>Tip: Click any text to edit or delete &bull; Ctrl+Z to Undo</span>
                 </div>
             `;
 
+            if (window.lucide) window.lucide.createIcons();
+
             const baseCanvas = document.getElementById('pdfBaseCanvas');
             const overlayCanvas = document.getElementById('pdfOverlayCanvas');
-            const info = await window.ClipOwnPDFPreview.renderPageToCanvas(pdfDoc, currentPage, baseCanvas, Math.round(520 * viewerZoom));
+            const textLayer = document.getElementById('pdfTextLayer');
+            const inlineEditor = document.getElementById('pdfInlineEditor');
+            const inlineInput = document.getElementById('pdfInlineInput');
+            const inlineSave = document.getElementById('pdfInlineSave');
+            const inlineDelete = document.getElementById('pdfInlineDelete');
+            const inlineCancel = document.getElementById('pdfInlineCancel');
+
+            const info = await window.ClipOwnPDFPreview.renderPageToCanvas(pdfDoc, currentPage, baseCanvas, Math.round(700 * viewerZoom));
             viewerScale = info.scale;
             overlayCanvas.width = baseCanvas.width;
             overlayCanvas.height = baseCanvas.height;
@@ -383,50 +535,241 @@
                 });
             }
 
-            function redrawOverlay() {
+            function drawArrowShape(ctx, x1, y1, x2, y2) {
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                const angle = Math.atan2(y2 - y1, x2 - x1);
+                const headLen = Math.max(9, 11 * viewerScale);
+                ctx.beginPath();
+                ctx.moveTo(x2, y2);
+                ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+                ctx.moveTo(x2, y2);
+                ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+                ctx.stroke();
+            }
+
+            function drawSingleOp(ctx, op) {
+                ctx.strokeStyle = op.color || '#e5322d';
+                ctx.fillStyle = op.color || '#e5322d';
+                ctx.lineWidth = Math.max(1.5, 2 * viewerScale);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                if (op.type === 'replace_text') {
+                    const rx = op.x1 * viewerScale;
+                    const ry = op.y1 * viewerScale;
+                    const rw = Math.max(8, (op.x2 - op.x1) * viewerScale);
+                    const rh = Math.max(8, (op.y2 - op.y1) * viewerScale);
+                    ctx.fillStyle = op.bg_color || '#ffffff';
+                    ctx.fillRect(rx, ry, rw, rh);
+                    if (op.text) {
+                        ctx.fillStyle = op.color || '#111827';
+                        ctx.font = `${Math.round((op.font_size || 12) * viewerScale)}px Helvetica, Arial, sans-serif`;
+                        ctx.fillText(op.text, op.x * viewerScale, op.y * viewerScale);
+                    }
+                } else if (op.type === 'text') {
+                    ctx.font = `${Math.round((op.font_size || 16) * viewerScale)}px Helvetica, Arial, sans-serif`;
+                    ctx.fillText(op.text, op.x * viewerScale, op.y * viewerScale);
+                } else if (op.type === 'note') {
+                    const nx = op.x * viewerScale - 8;
+                    const ny = op.y * viewerScale - 8;
+                    ctx.fillStyle = '#fef08a';
+                    ctx.strokeStyle = '#ca8a04';
+                    ctx.fillRect(nx, ny, 18, 18);
+                    ctx.strokeRect(nx, ny, 18, 18);
+                } else if (op.type === 'highlight') {
+                    ctx.save();
+                    ctx.globalAlpha = 0.35;
+                    ctx.fillRect(op.x1 * viewerScale, op.y1 * viewerScale, (op.x2 - op.x1) * viewerScale, (op.y2 - op.y1) * viewerScale);
+                    ctx.restore();
+                } else if (op.type === 'underline') {
+                    const uy = Math.max(op.y1, op.y2) * viewerScale;
+                    ctx.beginPath();
+                    ctx.moveTo(op.x1 * viewerScale, uy);
+                    ctx.lineTo(op.x2 * viewerScale, uy);
+                    ctx.stroke();
+                } else if (op.type === 'strikeout') {
+                    const sy = ((op.y1 + op.y2) / 2) * viewerScale;
+                    ctx.beginPath();
+                    ctx.moveTo(op.x1 * viewerScale, sy);
+                    ctx.lineTo(op.x2 * viewerScale, sy);
+                    ctx.stroke();
+                } else if (op.type === 'rect') {
+                    ctx.strokeRect(op.x1 * viewerScale, op.y1 * viewerScale, (op.x2 - op.x1) * viewerScale, (op.y2 - op.y1) * viewerScale);
+                } else if (op.type === 'circle') {
+                    const cx = ((op.x1 + op.x2) / 2) * viewerScale;
+                    const cy = ((op.y1 + op.y2) / 2) * viewerScale;
+                    const rx = Math.abs(op.x2 - op.x1) * viewerScale / 2;
+                    const ry = Math.abs(op.y2 - op.y1) * viewerScale / 2;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(2, ry), 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (op.type === 'arrow') {
+                    drawArrowShape(ctx, op.x1 * viewerScale, op.y1 * viewerScale, op.x2 * viewerScale, op.y2 * viewerScale);
+                } else if (op.type === 'draw' && op.points && op.points.length >= 2) {
+                    ctx.beginPath();
+                    ctx.moveTo(op.points[0][0] * viewerScale, op.points[0][1] * viewerScale);
+                    op.points.slice(1).forEach((p) => ctx.lineTo(p[0] * viewerScale, p[1] * viewerScale));
+                    ctx.stroke();
+                }
+            }
+
+            function updateEditorCounts() {
+                const badge = document.getElementById('edCountBadge');
+                if (badge) badge.textContent = `${editorOps.length} ${editorOps.length === 1 ? 'edit' : 'edits'}`;
+                const uBtn = document.getElementById('edUndo');
+                const rBtn = document.getElementById('edRedo');
+                if (uBtn) uBtn.disabled = editorOps.length === 0;
+                if (rBtn) rBtn.disabled = redoOps.length === 0;
+            }
+
+            function redrawOverlay(previewOp = null) {
                 const ctx = overlayCanvas.getContext('2d');
                 ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-                editorOps.filter((o) => o.page === currentPage).forEach((op) => {
-                    ctx.strokeStyle = op.color || '#e5322d';
-                    ctx.fillStyle = op.color || '#e5322d';
-                    ctx.lineWidth = 2;
-                    if (op.type === 'text') {
-                        ctx.font = `${Math.round((op.font_size || 16) * viewerScale)}px sans-serif`;
-                        ctx.fillText(op.text, op.x * viewerScale, op.y * viewerScale);
-                    } else if (op.type === 'note') {
-                        ctx.fillRect(op.x * viewerScale - 6, op.y * viewerScale - 6, 14, 14);
-                    } else if (op.type === 'highlight') {
-                        ctx.save();
-                        ctx.globalAlpha = 0.35;
-                        ctx.fillRect(op.x1 * viewerScale, op.y1 * viewerScale, (op.x2 - op.x1) * viewerScale, (op.y2 - op.y1) * viewerScale);
-                        ctx.restore();
-                    } else if (op.type === 'rect' || op.type === 'underline' || op.type === 'strikeout') {
-                        ctx.strokeRect(op.x1 * viewerScale, op.y1 * viewerScale, (op.x2 - op.x1) * viewerScale, (op.y2 - op.y1) * viewerScale);
-                    } else if (op.type === 'circle') {
-                        const cx = ((op.x1 + op.x2) / 2) * viewerScale;
-                        const cy = ((op.y1 + op.y2) / 2) * viewerScale;
-                        const rx = Math.abs(op.x2 - op.x1) * viewerScale / 2;
-                        const ry = Math.abs(op.y2 - op.y1) * viewerScale / 2;
-                        ctx.beginPath();
-                        ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(2, ry), 0, 0, Math.PI * 2);
-                        ctx.stroke();
-                    } else if (op.type === 'arrow') {
-                        ctx.beginPath();
-                        ctx.moveTo(op.x1 * viewerScale, op.y1 * viewerScale);
-                        ctx.lineTo(op.x2 * viewerScale, op.y2 * viewerScale);
-                        ctx.stroke();
-                    } else if (op.type === 'draw' && op.points.length >= 2) {
-                        ctx.beginPath();
-                        ctx.moveTo(op.points[0][0] * viewerScale, op.points[0][1] * viewerScale);
-                        op.points.slice(1).forEach((p) => ctx.lineTo(p[0] * viewerScale, p[1] * viewerScale));
-                        ctx.stroke();
+                editorOps.filter((o) => o.page === currentPage).forEach((op) => drawSingleOp(ctx, op));
+                if (previewOp) drawSingleOp(ctx, previewOp);
+                updateEditorCounts();
+            }
+
+            let pendingInlineCommit = null;
+            let pendingInlineDelete = null;
+            function closeInlineEditor() {
+                if (inlineEditor) inlineEditor.hidden = true;
+                pendingInlineCommit = null;
+                pendingInlineDelete = null;
+            }
+
+            function openInlineEditor(leftPx, topPx, initialValue, fontSizePx, onCommit, onDelete = null) {
+                if (!inlineEditor || !inlineInput) return;
+                pendingInlineCommit = onCommit;
+                pendingInlineDelete = onDelete;
+                if (inlineDelete) inlineDelete.hidden = typeof onDelete !== 'function';
+                inlineInput.value = initialValue || '';
+                inlineInput.style.fontSize = `${Math.max(12, Math.min(28, Math.round(fontSizePx)))}px`;
+                const maxLeft = Math.max(8, overlayCanvas.width - 280);
+                const maxTop = Math.max(8, overlayCanvas.height - 46);
+                inlineEditor.style.left = `${Math.max(6, Math.min(leftPx, maxLeft))}px`;
+                inlineEditor.style.top = `${Math.max(6, Math.min(topPx, maxTop))}px`;
+                inlineEditor.hidden = false;
+                requestAnimationFrame(() => {
+                    inlineInput.focus();
+                    inlineInput.select();
+                });
+            }
+
+            if (inlineSave) {
+                inlineSave.addEventListener('click', () => {
+                    if (pendingInlineCommit) pendingInlineCommit(inlineInput.value);
+                    closeInlineEditor();
+                });
+            }
+            if (inlineDelete) {
+                inlineDelete.addEventListener('click', () => {
+                    if (pendingInlineDelete) pendingInlineDelete();
+                    closeInlineEditor();
+                });
+            }
+            if (inlineCancel) {
+                inlineCancel.addEventListener('click', closeInlineEditor);
+            }
+            if (inlineInput) {
+                inlineInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (pendingInlineCommit) pendingInlineCommit(inlineInput.value);
+                        closeInlineEditor();
+                    } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeInlineEditor();
                     }
                 });
+            }
+
+            // Populate interactive PDF text layer for editing existing text
+            if (isEditor && textLayer && window.ClipOwnPDFPreview.extractPageTextItems) {
+                try {
+                    const textItems = await window.ClipOwnPDFPreview.extractPageTextItems(pdfDoc, currentPage);
+                    textItems.forEach((item, idx) => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'pdf-text-span';
+                        btn.title = 'Click to edit text';
+                        btn.style.left = `${(item.x1 * viewerScale).toFixed(1)}px`;
+                        btn.style.top = `${(item.y1 * viewerScale).toFixed(1)}px`;
+                        btn.style.width = `${Math.max(10, (item.x2 - item.x1) * viewerScale).toFixed(1)}px`;
+                        btn.style.height = `${Math.max(10, (item.y2 - item.y1) * viewerScale).toFixed(1)}px`;
+                        btn.setAttribute('aria-label', `Edit text: ${item.str}`);
+                        btn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            const existingOp = [...editorOps].reverse().find(
+                                (o) => o.type === 'replace_text' && o.page === currentPage && o._spanIdx === idx
+                            );
+                            const currentVal = existingOp ? existingOp.text : item.str;
+                            openInlineEditor(
+                                item.x1 * viewerScale,
+                                item.y1 * viewerScale - 4,
+                                currentVal,
+                                item.fontSize * viewerScale,
+                                (newText) => {
+                                    const col = (document.getElementById('edColor') || {}).value || '#111827';
+                                    editorOps.push({
+                                        type: 'replace_text',
+                                        page: currentPage,
+                                        _spanIdx: idx,
+                                        x: item.x,
+                                        y: item.y,
+                                        x1: item.x1,
+                                        y1: item.y1,
+                                        x2: item.x2,
+                                        y2: item.y2,
+                                        text: newText.trim(),
+                                        original_text: item.str,
+                                        font_size: Math.round(item.fontSize * 10) / 10,
+                                        color: col,
+                                        bg_color: '#ffffff',
+                                    });
+                                    btn.classList.toggle('is-edited', Boolean(newText.trim()));
+                                    btn.classList.toggle('is-deleted', !newText.trim());
+                                    redoOps = [];
+                                    redrawOverlay();
+                                },
+                                () => {
+                                    editorOps.push({
+                                        type: 'replace_text',
+                                        page: currentPage,
+                                        _spanIdx: idx,
+                                        x: item.x,
+                                        y: item.y,
+                                        x1: item.x1,
+                                        y1: item.y1,
+                                        x2: item.x2,
+                                        y2: item.y2,
+                                        text: '',
+                                        original_text: item.str,
+                                        font_size: Math.round(item.fontSize * 10) / 10,
+                                        color: '#111827',
+                                        bg_color: '#ffffff',
+                                    });
+                                    btn.classList.remove('is-edited');
+                                    btn.classList.add('is-deleted');
+                                    redoOps = [];
+                                    redrawOverlay();
+                                }
+                            );
+                        });
+                        textLayer.appendChild(btn);
+                    });
+                } catch (_) {
+                    // Non-fatal if text layer cannot be extracted
+                }
             }
 
             let dragStart = null;
             let freePts = [];
             overlayCanvas.addEventListener('mousedown', (e) => {
+                closeInlineEditor();
                 const r = overlayCanvas.getBoundingClientRect();
                 const px = (e.clientX - r.left) / viewerScale;
                 const py = (e.clientY - r.top) / viewerScale;
@@ -441,35 +784,48 @@
                     return;
                 }
 
-                const colorEl = document.getElementById('edColor');
-                const col = colorEl ? colorEl.value : '#e5322d';
+                const col = (document.getElementById('edColor') || {}).value || '#e5322d';
+                const fSize = Number((document.getElementById('edFontSize') || {}).value || 14);
 
                 if (activeDrawTool === 'text') {
-                    const txt = window.prompt('Enter text annotation:');
-                    if (txt) {
-                        editorOps.push({ type: 'text', page: currentPage, x: px, y: py, text: txt, font_size: 16, color: col });
-                        redoOps = [];
-                        redrawOverlay();
-                    }
+                    openInlineEditor(e.clientX - r.left, e.clientY - r.top - 16, '', fSize * viewerScale, (txt) => {
+                        const clean = (txt || '').trim();
+                        if (clean) {
+                            editorOps.push({ type: 'text', page: currentPage, x: px, y: py, text: clean, font_size: fSize, color: col });
+                            redoOps = [];
+                            redrawOverlay();
+                        }
+                    });
                 } else if (activeDrawTool === 'note') {
-                    const txt = window.prompt('Enter sticky note comment:');
-                    if (txt) {
-                        editorOps.push({ type: 'note', page: currentPage, x: px, y: py, text: txt, color: col });
-                        redoOps = [];
-                        redrawOverlay();
-                    }
+                    openInlineEditor(e.clientX - r.left, e.clientY - r.top - 16, '', 13, (txt) => {
+                        const clean = (txt || '').trim();
+                        if (clean) {
+                            editorOps.push({ type: 'note', page: currentPage, x: px, y: py, text: clean, color: col });
+                            redoOps = [];
+                            redrawOverlay();
+                        }
+                    });
                 } else if (activeDrawTool === 'draw') {
                     dragStart = [px, py];
                     freePts = [[px, py]];
-                } else {
+                } else if (activeDrawTool !== 'edit-text') {
                     dragStart = [px, py];
                 }
             });
 
             overlayCanvas.addEventListener('mousemove', (e) => {
-                if (!dragStart || activeDrawTool !== 'draw') return;
+                if (!dragStart) return;
                 const r = overlayCanvas.getBoundingClientRect();
-                freePts.push([(e.clientX - r.left) / viewerScale, (e.clientY - r.top) / viewerScale]);
+                const px = (e.clientX - r.left) / viewerScale;
+                const py = (e.clientY - r.top) / viewerScale;
+                const col = (document.getElementById('edColor') || {}).value || '#e5322d';
+
+                if (activeDrawTool === 'draw') {
+                    freePts.push([px, py]);
+                    redrawOverlay({ type: 'draw', page: currentPage, points: freePts, color: col });
+                } else {
+                    redrawOverlay({ type: activeDrawTool, page: currentPage, x1: dragStart[0], y1: dragStart[1], x2: px, y2: py, color: col });
+                }
             });
 
             overlayCanvas.addEventListener('mouseup', (e) => {
@@ -492,9 +848,26 @@
 
             interactivePanel.querySelectorAll('[data-edtool]').forEach((b) => {
                 b.addEventListener('click', () => {
+                    closeInlineEditor();
                     interactivePanel.querySelectorAll('[data-edtool]').forEach((x) => x.classList.remove('is-active'));
                     b.classList.add('is-active');
                     activeDrawTool = b.getAttribute('data-edtool');
+                    if (textLayer) {
+                        textLayer.classList.toggle('is-editable', activeDrawTool === 'edit-text');
+                    }
+                    const hint = document.getElementById('edModeHint');
+                    if (hint) {
+                        hint.innerHTML = activeDrawTool === 'edit-text'
+                            ? '<strong>Edit Text mode:</strong> Click any existing text on the page below to edit or replace it inline.'
+                            : '<strong>Annotation mode:</strong> Click or drag on the page below. Switch to <em>Edit Text</em> anytime to modify existing PDF text.';
+                    }
+                });
+            });
+
+            interactivePanel.querySelectorAll('[data-swatch]').forEach((sw) => {
+                sw.addEventListener('click', () => {
+                    const colorEl = document.getElementById('edColor');
+                    if (colorEl) colorEl.value = sw.getAttribute('data-swatch');
                 });
             });
 
@@ -505,8 +878,8 @@
 
             document.getElementById('edPrev').addEventListener('click', () => { if (currentPage > 1) { currentPage--; drawInteractiveCanvas(ui); } });
             document.getElementById('edNext').addEventListener('click', () => { if (currentPage < pdfDoc.numPages) { currentPage++; drawInteractiveCanvas(ui); } });
-            document.getElementById('edZoomOut').addEventListener('click', () => { viewerZoom = Math.max(0.6, viewerZoom - 0.2); drawInteractiveCanvas(ui); });
-            document.getElementById('edZoomIn').addEventListener('click', () => { viewerZoom = Math.min(2.2, viewerZoom + 0.2); drawInteractiveCanvas(ui); });
+            document.getElementById('edZoomOut').addEventListener('click', () => { viewerZoom = Math.max(0.6, +(viewerZoom - 0.15).toFixed(2)); drawInteractiveCanvas(ui); });
+            document.getElementById('edZoomIn').addEventListener('click', () => { viewerZoom = Math.min(2.0, +(viewerZoom + 0.15).toFixed(2)); drawInteractiveCanvas(ui); });
 
             redrawOverlay();
         }
@@ -767,11 +1140,40 @@
                 isProcessing = true;
                 if (resultBox) resultBox.hidden = true;
                 if (progressBox) progressBox.hidden = false;
-                if (progressStage) progressStage.textContent = 'Uploading...';
-                if (progressFill) progressFill.style.inlineSize = '15%';
+                if (progressStage) progressStage.textContent = 'Processing...';
+                if (progressFill) progressFill.style.inlineSize = '22%';
                 renderFiles();
 
                 try {
+                    if (slug === 'edit-pdf' || slug === 'annotate-pdf') {
+                        const replaceOps = editorOps.filter((o) => o.type === 'replace_text');
+                        const otherOps = editorOps.filter((o) => o.type !== 'replace_text');
+                        if (replaceOps.length > 0) {
+                            if (progressStage) progressStage.textContent = 'Applying text edits...';
+                            if (progressFill) progressFill.style.inlineSize = '55%';
+                            const updatedFile = await applyReplaceTextClientSide(selectedFiles[0], replaceOps);
+                            if (otherOps.length === 0) {
+                                if (progressFill) progressFill.style.inlineSize = '100%';
+                                if (progressStage) progressStage.textContent = 'Finalizing PDF...';
+                                isProcessing = false;
+                                if (progressBox) progressBox.hidden = true;
+                                if (resultBox) resultBox.hidden = false;
+                                const outName = selectedFiles[0].name.replace(/\.pdf$/i, '') + '_edited.pdf';
+                                const blobUrl = URL.createObjectURL(updatedFile);
+                                if (resultName) resultName.textContent = outName;
+                                if (resultSize) resultSize.textContent = formatBytes(updatedFile.size);
+                                if (downloadBtn) {
+                                    downloadBtn.href = blobUrl;
+                                    downloadBtn.download = outName;
+                                }
+                                renderFiles();
+                                return;
+                            }
+                            formData.set('file', updatedFile);
+                            formData.set('operations', JSON.stringify(otherOps));
+                        }
+                    }
+
                     const res = await fetch(endpoint, { method: 'POST', body: formData });
                     const data = await res.json();
                     if (!res.ok) throw new Error(data.detail || 'Failed to start job.');

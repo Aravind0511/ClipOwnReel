@@ -25,6 +25,27 @@ def _apply_ops_to_doc(doc: fitz.Document, operations: List[Dict[str, Any]]) -> N
             fsize = max(6.0, min(96.0, float(op.get("font_size", 16))))
             page.insert_text((x, y), text, fontsize=fsize, fontname="helv", color=color)
 
+        elif kind == "replace_text":
+            rect = fitz.Rect(
+                float(op.get("x1", 50)),
+                float(op.get("y1", 50)),
+                float(op.get("x2", 220)),
+                float(op.get("y2", 75)),
+            )
+            rect.normalize()
+            bg_rgb = hex_to_rgb_norm(op.get("bg_color", "#ffffff"))
+            try:
+                page.add_redact_annot(rect, fill=bg_rgb)
+                page.apply_redactions(images=0)
+            except Exception:
+                page.draw_rect(rect, color=bg_rgb, fill=bg_rgb)
+            new_text = str(op.get("text") or "").strip()
+            if new_text:
+                x = float(op.get("x", rect.x0))
+                y = float(op.get("y", rect.y1 - 2))
+                fsize = max(6.0, min(96.0, float(op.get("font_size", 12))))
+                page.insert_text((x, y), new_text, fontsize=fsize, fontname="helv", color=color)
+
         elif kind in ("highlight", "underline", "strikeout", "strikethrough"):
             rect = fitz.Rect(
                 float(op.get("x1", 50)),

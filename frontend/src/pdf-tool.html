@@ -17,8 +17,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="/static/css/shared-nav.css?v=20261215-v5">
-    <link rel="stylesheet" href="/static/css/pdf.css?v=20261215-v5">
+    <link rel="stylesheet" href="/static/css/shared-nav.css?v=20261215-v6">
+    <link rel="stylesheet" href="/static/css/pdf.css?v=20261215-v6">
 </head>
 <body class="pdf-body" data-pdf-tool="{{SLUG}}">
     <header class="co-header">
@@ -38,6 +38,53 @@
                     <li><a href="/tools" class="co-nav-link" data-route="/tools">Tools</a></li>
                 </ul>
                 <div class="co-nav-actions">
+                    <div class="pdf-alltools-wrap">
+                        <button
+                            type="button"
+                            id="coPdfAllToolsTrigger"
+                            class="pdf-alltools-btn"
+                            popovertarget="coPdfAllToolsMenu"
+                            popovertargetaction="toggle"
+                            aria-expanded="false"
+                            aria-controls="coPdfAllToolsMenu"
+                        >
+                            <i data-lucide="layout-grid" aria-hidden="true"></i>
+                            <span>All PDF Tools</span>
+                            <i data-lucide="chevron-down" class="pdf-alltools-chevron" aria-hidden="true"></i>
+                        </button>
+                        <div id="coPdfAllToolsMenu" class="pdf-mega-popover" popover="auto">
+                            <div class="pdf-mega-header">
+                                <div class="pdf-mega-search-wrap">
+                                    <i data-lucide="search" class="pdf-mega-search-icon" aria-hidden="true"></i>
+                                    <input
+                                        type="search"
+                                        id="coPdfToolSearch"
+                                        class="pdf-mega-search"
+                                        placeholder="Search PDF tools (e.g. merge, word, ocr, sign)..."
+                                        aria-label="Search PDF tools"
+                                        autocomplete="off"
+                                    >
+                                    <button type="button" id="coPdfToolSearchClear" class="pdf-mega-search-clear" aria-label="Clear search" hidden>
+                                        <i data-lucide="x" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="pdf-mega-header-meta">
+                                    <span id="coPdfMegaCount" class="pdf-mega-count">33 Tools</span>
+                                    <button
+                                        type="button"
+                                        class="pdf-mega-close"
+                                        popovertarget="coPdfAllToolsMenu"
+                                        popovertargetaction="hide"
+                                        aria-label="Close all PDF tools menu"
+                                    >
+                                        <i data-lucide="x" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="coPdfMegaBody" class="pdf-mega-body"></div>
+                            <p id="coPdfMegaEmpty" class="pdf-mega-empty" hidden>No PDF tools match your search. Try "merge", "compress", or "word".</p>
+                        </div>
+                    </div>
                     <button type="button" id="coMobileToggle" class="co-mobile-toggle" aria-expanded="false" aria-controls="coNavList" aria-label="Toggle navigation menu">
                         <i data-lucide="menu" aria-hidden="true"></i>
                     </button>
@@ -45,6 +92,55 @@
             </nav>
         </div>
     </header>
+
+    <nav class="pdf-quickbar" aria-label="Quick PDF Tools">
+        <div class="pdf-quickbar-inner">
+            <a href="/pdf/merge-pdf" class="pdf-quick-link" data-tool-slug="merge-pdf">
+                <i data-lucide="layers" aria-hidden="true"></i>
+                <span>Merge PDF</span>
+            </a>
+            <a href="/pdf/split-pdf" class="pdf-quick-link" data-tool-slug="split-pdf">
+                <i data-lucide="scissors" aria-hidden="true"></i>
+                <span>Split PDF</span>
+            </a>
+            <a href="/pdf/compress-pdf" class="pdf-quick-link" data-tool-slug="compress-pdf">
+                <i data-lucide="minimize-2" aria-hidden="true"></i>
+                <span>Compress PDF</span>
+            </a>
+            <div class="pdf-convert-wrap">
+                <button
+                    type="button"
+                    id="coPdfConvertTrigger"
+                    class="pdf-quick-link pdf-quick-trigger"
+                    popovertarget="coPdfConvertMenu"
+                    popovertargetaction="toggle"
+                    aria-expanded="false"
+                    aria-controls="coPdfConvertMenu"
+                >
+                    <i data-lucide="arrow-left-right" aria-hidden="true"></i>
+                    <span>Convert PDF</span>
+                    <i data-lucide="chevron-down" class="pdf-quick-chevron" aria-hidden="true"></i>
+                </button>
+                <div id="coPdfConvertMenu" class="pdf-convert-popover" popover="auto"></div>
+            </div>
+            <a href="/pdf/edit-pdf" class="pdf-quick-link" data-tool-slug="edit-pdf">
+                <i data-lucide="edit-3" aria-hidden="true"></i>
+                <span>Edit PDF</span>
+            </a>
+            <a href="/pdf/sign-pdf" class="pdf-quick-link" data-tool-slug="sign-pdf">
+                <i data-lucide="pen-tool" aria-hidden="true"></i>
+                <span>Sign PDF</span>
+            </a>
+            <a href="/pdf/protect-pdf" class="pdf-quick-link" data-tool-slug="protect-pdf">
+                <i data-lucide="lock" aria-hidden="true"></i>
+                <span>Protect PDF</span>
+            </a>
+            <a href="/pdf/ocr-pdf" class="pdf-quick-link" data-tool-slug="ocr-pdf">
+                <i data-lucide="scan-text" aria-hidden="true"></i>
+                <span>OCR PDF</span>
+            </a>
+        </div>
+    </nav>
 
     <main class="pdf-container">
         <nav class="pdf-breadcrumbs" aria-label="Breadcrumb">
@@ -141,8 +237,9 @@
     </footer>
 
     <script src="/config.js"></script>
-    <script src="/static/js/shared-nav.js?v=20261215-v5"></script>
-    <script src="/static/js/pdf-tools-config.js?v=20261215-v5"></script>
+    <script src="/static/js/shared-nav.js?v=20261215-v6"></script>
+    <script src="/static/js/pdf-tools-config.js?v=20261215-v6"></script>
+    <script src="/static/js/pdf-nav.js?v=20261215-v6"></script>
     <script src="/static/js/pdf-preview.js?v=20261215-v5"></script>
     <script src="/static/js/pdf-converter.js?v=20261215-v5"></script>
 </body>

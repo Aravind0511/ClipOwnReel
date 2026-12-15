@@ -47,9 +47,40 @@
         return { pageWidthPt: vp1.width, pageHeightPt: vp1.height, scale };
     }
 
+    async function extractPageTextItems(pdfDoc, pageNum) {
+        const pdfjs = await loadPdfJs();
+        const page = await pdfDoc.getPage(pageNum);
+        const vp1 = page.getViewport({ scale: 1 });
+        const content = await page.getTextContent();
+        const items = [];
+        for (const item of content.items || []) {
+            if (!item.str || !item.str.trim()) continue;
+            const tx = pdfjs.Util.transform(vp1.transform, item.transform);
+            const fontSize = Math.max(6, Math.hypot(tx[0], tx[1]) || item.height || 12);
+            const x = tx[4];
+            const y = tx[5];
+            const width = Math.max(8, item.width || (item.str.length * fontSize * 0.5));
+            const height = Math.max(fontSize * 1.15, item.height || fontSize);
+            items.push({
+                str: item.str,
+                x,
+                y,
+                fontSize,
+                x1: x - 1,
+                y1: y - fontSize * 0.88,
+                x2: x + width + 2,
+                y2: y + fontSize * 0.25,
+                width,
+                height,
+            });
+        }
+        return items;
+    }
+
     global.ClipOwnPDFPreview = Object.freeze({
         loadPdfJs,
         openPdfDocument,
         renderPageToCanvas,
+        extractPageTextItems,
     });
 })(window);

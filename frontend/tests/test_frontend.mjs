@@ -120,7 +120,7 @@ test('1. Frontend production build (clean + VITE_API_BASE_URL trailing-slash str
   // Restore clean same-origin build (no Catalyst/Render/example URLs)
   const cleanBuild = runNpm(['run', 'build']);
   assert.equal(cleanBuild.status, 0, `Clean build failed: ${cleanBuild.stderr || cleanBuild.stdout}`);
-  assert.match(cleanBuild.stdout, /32 core assets verified/);
+  assert.match(cleanBuild.stdout, /33 core assets verified/);
 
   const cleanConfig = fs.readFileSync(path.join(DIST_DIR, 'config.js'), 'utf8');
   assert.match(cleanConfig, /"API_BASE_URL":\s*""/);
@@ -181,6 +181,16 @@ test('3. frontend/src/reels.html & app.js regression, DOM IDs & multi-product ch
   assert.match(indexHtml, /Every Media &amp; File Tool in <span class="home-gradient-text">One Place<\/span>/);
   assert.match(indexHtml, /id="homeLaunchInput"/);
   assert.match(indexHtml, /id="coProductsMenu"/);
+
+  // PDF Hub and Tool template include All PDF Tools & Convert PDF popovers
+  const pdfHtml = fs.readFileSync(path.join(SRC_DIR, 'pdf.html'), 'utf8');
+  const pdfToolHtml = fs.readFileSync(path.join(SRC_DIR, 'pdf-tool.html'), 'utf8');
+  for (const html of [pdfHtml, pdfToolHtml]) {
+    assert.match(html, /id="coPdfAllToolsTrigger"/);
+    assert.match(html, /id="coPdfAllToolsMenu"/);
+    assert.match(html, /id="coPdfConvertTrigger"/);
+    assert.match(html, /id="coPdfConvertMenu"/);
+  }
 
   // Lucide pinned with SRI (no @latest) across pages
   for (const html of [indexHtml, reelsHtml]) {

@@ -201,6 +201,7 @@ function build() {
     'static/js/url-detector.js',
     'static/js/shared-nav.js',
     'static/js/pdf-tools-config.js',
+    'static/js/pdf-nav.js',
     'static/js/pdf-preview.js',
     'static/js/pdf-converter.js',
     'static/js/music.js',
