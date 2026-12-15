@@ -10,9 +10,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install system FFmpeg and root CA certificates required for HTTPS media extraction & muxing
+# Install system FFmpeg, LibreOffice headless (for Office->PDF), fonts, and root CA certificates
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && apt-get install -y --no-install-recommends \
+       ffmpeg \
+       libreoffice-writer \
+       libreoffice-calc \
+       libreoffice-impress \
+       fonts-dejavu-core \
+       ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
@@ -21,7 +27,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 # Copy backend runtime source files only
-COPY app.py extractor.py ffmpeg_utils.py trimmer.py music_router.py ./
+COPY app.py extractor.py ffmpeg_utils.py trimmer.py music_router.py pdf_router.py converter_engine.py job_store.py ./
 COPY routes ./routes
 COPY services ./services
 COPY utils ./utils

@@ -289,12 +289,9 @@ from routes.platform import router as platform_router
 
 app.include_router(platform_router)
 
-# Mount ClipOwn PDF Converter API router (when running from repo root)
+# Mount ClipOwn PDF Converter API router (works both in standalone backend/ Docker and repo root)
 try:
-    _PDF_BACKEND_DIR = os.path.join(os.path.dirname(_BASE_APP_DIR), "pdf_converter", "backend")
-    if os.path.isdir(_PDF_BACKEND_DIR) and _PDF_BACKEND_DIR not in sys.path:
-        sys.path.insert(0, _PDF_BACKEND_DIR)
-    from pdf_converter.backend.app import router as pdf_router
+    from pdf_router import router as pdf_router
     app.include_router(pdf_router)
 except ImportError as _pdf_import_err:
     logger.warning("ClipOwn PDF Converter router not mounted: %s", _pdf_import_err)
