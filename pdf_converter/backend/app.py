@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 from typing import Dict, List, Optional, Set
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -73,7 +73,10 @@ app.add_middleware(
 )
 
 
-@app.get("/api/health")
+router = APIRouter(tags=["ClipOwn PDF Converter"])
+
+
+@router.get("/api/health")
 async def health():
     return {"status": "ok", "service": "clipown-pdf-converter", "version": "1.0.0"}
 
@@ -166,7 +169,7 @@ def _run_conversion_job(
         update_job(job_id, status="failed", progress=100, stage="Failed", error="Conversion failed. Please verify the uploaded file.")
 
 
-@app.post("/api/convert/{slug}")
+@router.post("/api/convert/{slug}")
 async def start_conversion(
     slug: str,
     request: Request,
@@ -247,7 +250,7 @@ async def start_conversion(
     }
 
 
-@app.get("/api/convert/status/{job_id}")
+@router.get("/api/convert/status/{job_id}")
 async def conversion_status(job_id: str):
     job = get_job(job_id)
     if not job:
@@ -264,7 +267,7 @@ async def conversion_status(job_id: str):
     }
 
 
-@app.get("/api/convert/download/{job_id}")
+@router.get("/api/convert/download/{job_id}")
 async def download_converted(job_id: str, background_tasks: BackgroundTasks):
     job = get_job(job_id)
     if not job:
@@ -285,9 +288,12 @@ async def download_converted(job_id: str, background_tasks: BackgroundTasks):
     )
 
 
-@app.delete("/api/convert/jobs/{job_id}")
+@router.delete("/api/convert/jobs/{job_id}")
 async def cancel_or_delete_job(job_id: str):
     deleted = delete_job(job_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Job not found.")
     return {"deleted": True, "job_id": job_id}
+
+
+app.include_router(router)

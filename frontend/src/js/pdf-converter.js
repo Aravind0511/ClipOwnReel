@@ -136,11 +136,18 @@
             if (convertBtn) convertBtn.disabled = selectedFiles.length === 0 || isConverting;
 
             selectedFiles.forEach((file, idx) => {
+                const ext = (file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
+                const isImage = file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(file.name);
+                const thumbHtml = isImage
+                    ? `<img src="${URL.createObjectURL(file)}" alt="${file.name}">`
+                    : `<span class="pdf-file-ext-badge">${ext}</span>`;
+
                 const item = document.createElement('div');
                 item.className = 'pdf-file-item';
                 item.innerHTML = `
+                    <div class="pdf-file-thumb">${thumbHtml}</div>
                     <div class="pdf-file-meta">
-                        <span class="pdf-file-name">${file.name}</span>
+                        <span class="pdf-file-name" title="${file.name}">${file.name}</span>
                         <span class="pdf-file-size">${formatBytes(file.size)}</span>
                     </div>
                     <button type="button" class="pdf-btn-ghost" data-remove="${idx}">Remove</button>
