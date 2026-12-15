@@ -17,8 +17,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="/static/css/shared-nav.css?v=20261215-v2">
-    <link rel="stylesheet" href="/static/css/pdf.css?v=20261215-v2">
+    <link rel="stylesheet" href="/static/css/shared-nav.css?v=20261215-v3">
+    <link rel="stylesheet" href="/static/css/pdf.css?v=20261215-v3">
 </head>
 <body class="pdf-body" data-pdf-tool="{{SLUG}}">
     <header class="co-header">
@@ -59,22 +59,33 @@
         </section>
 
         <section class="pdf-workspace-card">
-            <div id="pdfDropzone" class="pdf-dropzone">
-                <i data-lucide="upload-cloud" aria-hidden="true"></i>
-                <strong>Drag &amp; drop your files here</strong>
-                <button type="button" id="pdfBrowseBtn" class="pdf-browse-btn">Select Files</button>
-                <input type="file" id="pdfFileInput" hidden>
-            </div>
+            <div id="pdfSplitLayout" class="pdf-split-layout">
+                <div class="pdf-upload-col">
+                    <div id="pdfDropzone" class="pdf-dropzone">
+                        <i data-lucide="upload-cloud" aria-hidden="true"></i>
+                        <strong>Drag &amp; drop your files here</strong>
+                        <button type="button" id="pdfBrowseBtn" class="pdf-browse-btn">Select Files</button>
+                        <input type="file" id="pdfFileInput" hidden>
+                    </div>
 
-            <div id="pdfFileList" class="pdf-file-list"></div>
-            <div id="pdfSettingsPanel" class="pdf-settings-panel" hidden></div>
+                    <div id="pdfSettingsPanel" class="pdf-settings-panel" hidden></div>
 
-            <div class="pdf-actions-row">
-                <button type="button" id="pdfClearAllBtn" class="pdf-btn-ghost" hidden>Clear All Files</button>
-                <button type="button" id="pdfConvertBtn" class="pdf-convert-btn" disabled>
-                    <i data-lucide="zap" aria-hidden="true"></i>
-                    <span>Convert Now</span>
-                </button>
+                    <div class="pdf-actions-row">
+                        <button type="button" id="pdfClearAllBtn" class="pdf-btn-ghost" hidden>Clear All Files</button>
+                        <button type="button" id="pdfConvertBtn" class="pdf-convert-btn" disabled>
+                            <i data-lucide="zap" aria-hidden="true"></i>
+                            <span>Convert Now</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="pdfPreviewCol" class="pdf-preview-col" hidden>
+                    <div class="pdf-preview-header">
+                        <span>Selected Files</span>
+                        <span id="pdfFileCount" class="pdf-file-count">0</span>
+                    </div>
+                    <div id="pdfFileList" class="pdf-file-list"></div>
+                </div>
             </div>
 
             <div id="pdfProgressBox" class="pdf-progress-box" hidden>
@@ -124,8 +135,8 @@
     </footer>
 
     <script src="/config.js"></script>
-    <script src="/static/js/shared-nav.js?v=20261215-v2"></script>
-    <script src="/static/js/pdf-tools-config.js?v=20261215-v2"></script>
-    <script src="/static/js/pdf-converter.js?v=20261215-v2"></script>
+    <script src="/static/js/shared-nav.js?v=20261215-v3"></script>
+    <script src="/static/js/pdf-tools-config.js?v=20261215-v3"></script>
+    <script src="/static/js/pdf-converter.js?v=20261215-v3"></script>
 </body>
 </html>

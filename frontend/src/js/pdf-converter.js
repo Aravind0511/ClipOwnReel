@@ -30,6 +30,9 @@
         const dropzone = document.getElementById('pdfDropzone');
         const fileInput = document.getElementById('pdfFileInput');
         const browseBtn = document.getElementById('pdfBrowseBtn');
+        const splitLayout = document.getElementById('pdfSplitLayout');
+        const previewCol = document.getElementById('pdfPreviewCol');
+        const fileCountEl = document.getElementById('pdfFileCount');
         const fileListEl = document.getElementById('pdfFileList');
         const clearAllBtn = document.getElementById('pdfClearAllBtn');
         const settingsPanel = document.getElementById('pdfSettingsPanel');
@@ -132,8 +135,12 @@
         function renderFiles() {
             if (!fileListEl) return;
             fileListEl.innerHTML = '';
-            if (clearAllBtn) clearAllBtn.hidden = selectedFiles.length === 0;
-            if (convertBtn) convertBtn.disabled = selectedFiles.length === 0 || isConverting;
+            const hasFiles = selectedFiles.length > 0;
+            if (splitLayout) splitLayout.classList.toggle('has-files', hasFiles);
+            if (previewCol) previewCol.hidden = !hasFiles;
+            if (fileCountEl) fileCountEl.textContent = String(selectedFiles.length);
+            if (clearAllBtn) clearAllBtn.hidden = !hasFiles;
+            if (convertBtn) convertBtn.disabled = !hasFiles || isConverting;
 
             selectedFiles.forEach((file, idx) => {
                 const ext = (file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
@@ -145,12 +152,12 @@
                 const item = document.createElement('div');
                 item.className = 'pdf-file-item';
                 item.innerHTML = `
+                    <button type="button" class="pdf-file-remove-x" data-remove="${idx}" title="Remove file" aria-label="Remove ${file.name}">&times;</button>
                     <div class="pdf-file-thumb">${thumbHtml}</div>
                     <div class="pdf-file-meta">
                         <span class="pdf-file-name" title="${file.name}">${file.name}</span>
                         <span class="pdf-file-size">${formatBytes(file.size)}</span>
                     </div>
-                    <button type="button" class="pdf-btn-ghost" data-remove="${idx}">Remove</button>
                 `;
                 item.querySelector('[data-remove]').addEventListener('click', () => {
                     selectedFiles.splice(idx, 1);
