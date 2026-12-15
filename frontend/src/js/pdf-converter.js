@@ -43,7 +43,7 @@
     async function applyReplaceTextClientSide(file, replaceOps) {
         const PDFLib = await loadPdfLib();
         const buf = await file.arrayBuffer();
-        const pdfDoc = await PDFLib.PDFDocument.load(buf);
+        const pdfDoc = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
         const helv = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
         const pages = pdfDoc.getPages();
 
@@ -66,7 +66,8 @@
             const newText = String(op.text || '').trim();
             if (newText) {
                 const [tr, tg, tb] = hexToRgbTuple(op.color || '#111827');
-                page.drawText(newText, {
+                const safeText = newText.replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+                page.drawText(safeText, {
                     x: Number(op.x) || Number(op.x1) || 0,
                     y: height - (Number(op.y) || Number(op.y2) || 0),
                     size: Math.max(6, Math.min(96, Number(op.font_size) || 12)),
@@ -76,7 +77,7 @@
             }
         }
 
-        const savedBytes = await pdfDoc.save();
+        const savedBytes = await pdfDoc.save({ useObjectStreams: false });
         return new File([savedBytes], file.name, { type: 'application/pdf' });
     }
 
