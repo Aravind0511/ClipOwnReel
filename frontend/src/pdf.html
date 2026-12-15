@@ -17,8 +17,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="static/css/shared-nav.css?v=20261215-v2">
-    <link rel="stylesheet" href="static/css/pdf.css?v=20261215-v2">
+    <link rel="stylesheet" href="static/css/shared-nav.css?v=20261215-v4">
+    <link rel="stylesheet" href="static/css/pdf.css?v=20261215-v4">
 </head>
 <body class="pdf-body">
     <header class="co-header">
@@ -50,14 +50,19 @@
         <section class="pdf-hero">
             <h1>Free Online <span class="pdf-gradient-text">PDF Converter</span></h1>
             <p>Convert PDF documents to different formats and turn images and documents into PDF files easily.</p>
+            <div class="pdf-filter-pills" role="tablist" aria-label="Filter PDF conversion tools">
+                <button type="button" class="pdf-filter-pill is-active" data-filter="all">All Tools</button>
+                <button type="button" class="pdf-filter-pill" data-filter="to-pdf">Convert to PDF</button>
+                <button type="button" class="pdf-filter-pill" data-filter="from-pdf">Convert from PDF</button>
+            </div>
         </section>
 
-        <section class="pdf-category">
+        <section id="toPdfSection" class="pdf-category">
             <h2 class="pdf-category-title"><i data-lucide="file-plus" aria-hidden="true"></i> Convert to PDF</h2>
             <div id="toPdfGrid" class="pdf-tools-grid"></div>
         </section>
 
-        <section class="pdf-category">
+        <section id="fromPdfSection" class="pdf-category">
             <h2 class="pdf-category-title"><i data-lucide="file-output" aria-hidden="true"></i> Convert from PDF</h2>
             <div id="fromPdfGrid" class="pdf-tools-grid"></div>
         </section>
@@ -78,18 +83,37 @@
         document.addEventListener('DOMContentLoaded', () => {
             const toGrid = document.getElementById('toPdfGrid');
             const fromGrid = document.getElementById('fromPdfGrid');
+            const toSec = document.getElementById('toPdfSection');
+            const fromSec = document.getElementById('fromPdfSection');
+            const colorMap = {
+                'word-to-pdf': 'word', 'pdf-to-word': 'word',
+                'excel-to-pdf': 'excel', 'pdf-to-excel': 'excel',
+                'powerpoint-to-pdf': 'ppt', 'pdf-to-powerpoint': 'ppt',
+                'jpg-to-pdf': 'img', 'jpeg-to-pdf': 'img', 'png-to-pdf': 'img', 'webp-to-pdf': 'img',
+                'html-to-pdf': 'code', 'txt-to-pdf': 'code', 'pdf-to-txt': 'code',
+            };
             const tools = window.ClipOwnPDFTools || {};
             Object.values(tools).forEach((t) => {
                 const card = document.createElement('a');
                 card.href = `/pdf/${t.slug}`;
                 card.className = 'pdf-tool-card';
+                const col = colorMap[t.slug] || 'pdf';
                 card.innerHTML = `
-                    <span class="pdf-tool-icon" aria-hidden="true"><i data-lucide="${t.icon}"></i></span>
+                    <span class="pdf-tool-icon" data-color="${col}" aria-hidden="true"><i data-lucide="${t.icon}"></i></span>
                     <h3>${t.title}</h3>
                     <p>${t.description}</p>
                 `;
                 if (t.category === 'to-pdf' && toGrid) toGrid.appendChild(card);
                 else if (t.category === 'from-pdf' && fromGrid) fromGrid.appendChild(card);
+            });
+            document.querySelectorAll('.pdf-filter-pill[data-filter]').forEach((pill) => {
+                pill.addEventListener('click', () => {
+                    document.querySelectorAll('.pdf-filter-pill').forEach((p) => p.classList.remove('is-active'));
+                    pill.classList.add('is-active');
+                    const f = pill.getAttribute('data-filter');
+                    if (toSec) toSec.hidden = f === 'from-pdf';
+                    if (fromSec) fromSec.hidden = f === 'to-pdf';
+                });
             });
             if (window.lucide) window.lucide.createIcons();
         });
