@@ -76,7 +76,7 @@ app.add_middleware(
 router = APIRouter(tags=["ClipOwn PDF Converter"])
 
 
-@router.get("/api/health")
+@app.get("/api/health")
 async def health():
     return {"status": "ok", "service": "clipown-pdf-converter", "version": "1.0.0"}
 
