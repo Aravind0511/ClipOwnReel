@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Tools Privacy &amp; Data Policy | ClipOwn</title>
+    <meta name="description" content="Learn how ClipOwn PDF Tools processes your files in ephemeral Cloud Run storage, our 15-minute automatic deletion policy, and applicable privacy &amp; copyright laws.">
+    <link rel="canonical" href="https://clipownweb.com/legal/pdf-privacy">
+    <link rel="icon" type="image/png" href="/static/images/favicon.png?v=2">
+    <link rel="shortcut icon" href="/static/images/favicon.ico?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: #f5f6fa;
+            color: #111827;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            line-height: 1.7;
+            padding: 2rem 1.25rem 4rem;
+        }
+        .legal-wrap {
+            max-width: 860px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 20px;
+            padding: 2.25rem;
+            box-shadow: 0 18px 40px -14px rgba(15, 23, 42, 0.08);
+        }
+        .legal-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 1.25rem;
+            margin-bottom: 1.75rem;
+        }
+        .legal-brand {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #111827;
+            text-decoration: none;
+        }
+        .legal-brand span { color: #e5322d; }
+        .legal-back {
+            padding: 0.45rem 0.95rem;
+            border-radius: 10px;
+            background: #fef2f2;
+            color: #e5322d;
+            font-weight: 600;
+            font-size: 0.88rem;
+            text-decoration: none;
+            border: 1px solid #fecaca;
+        }
+        h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: clamp(1.75rem, 3.5vw, 2.3rem);
+            font-weight: 800;
+            margin-bottom: 0.5rem;
+        }
+        .legal-updated {
+            color: #6b7280;
+            font-size: 0.86rem;
+            margin-bottom: 1.75rem;
+        }
+        .highlight-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 2rem;
+        }
+        .highlight-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 1rem;
+        }
+        .highlight-card strong {
+            display: block;
+            color: #e5322d;
+            font-size: 0.92rem;
+            margin-bottom: 0.25rem;
+        }
+        .highlight-card span {
+            font-size: 0.85rem;
+            color: #4b5563;
+        }
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.22rem;
+            font-weight: 700;
+            margin: 1.65rem 0 0.55rem;
+            color: #111827;
+        }
+        p, li {
+            color: #374151;
+            font-size: 0.95rem;
+            margin-bottom: 0.65rem;
+        }
+        ul { padding-left: 1.35rem; margin-bottom: 1rem; }
+        .legal-footer {
+            margin-top: 2.25rem;
+            padding-top: 1.25rem;
+            border-top: 1px solid #e5e7eb;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 0.75rem;
+            font-size: 0.84rem;
+            color: #6b7280;
+        }
+        .legal-footer a { color: #e5322d; text-decoration: none; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <main class="legal-wrap">
+        <div class="legal-top">
+            <a href="/pdf" class="legal-brand">ClipOwn <span>PDF Tools</span></a>
+            <a href="/pdf" class="legal-back">← Back to PDF Tools</a>
+        </div>
+
+        <h1>PDF Tools Privacy, Cloud Processing &amp; Legal Policy</h1>
+        <p class="legal-updated">Last updated: December 15, 2026</p>
+
+        <div class="highlight-grid">
+            <div class="highlight-card">
+                <strong>15-Minute Max Retention</strong>
+                <span>Abandoned or un-downloaded files are automatically deleted after 15 minutes (900 seconds).</span>
+            </div>
+            <div class="highlight-card">
+                <strong>Immediate Deletion</strong>
+                <span>Files are deleted immediately after you download your converted output or click Cancel.</span>
+            </div>
+            <div class="highlight-card">
+                <strong>Zero Permanent Cloud Storage</strong>
+                <span>No Cloud Storage buckets, no Firestore document storage, and no file-content logging.</span>
+            </div>
+        </div>
+
+        <h2>1. How &amp; Where Your Files Are Processed</h2>
+        <p>When you upload a document or image to ClipOwn PDF Tools, your file is transmitted over HTTPS to our Google Cloud Run backend service. Each conversion job is assigned a random job ID and processed inside an isolated, ephemeral temporary directory (<code>/tmp/clipown_pdf_jobs/&lt;job_id&gt;/</code>) on the Cloud Run container instance.</p>
+        <ul>
+            <li><strong>No Permanent Storage:</strong> We do not store your uploaded or converted files in Google Cloud Storage, Firestore, or any permanent database.</li>
+            <li><strong>No Content Inspection:</strong> Document contents are never logged, indexed, analyzed for advertising, or used to train AI models.</li>
+            <li><strong>No Account Required:</strong> You do not need to register or sign in to use ClipOwn PDF Tools.</li>
+        </ul>
+
+        <h2>2. Cloud Retention Time (15-Minute Automatic Cleanup)</h2>
+        <ul>
+            <li><strong>On Download:</strong> Immediately after your converted file finishes streaming to your browser, a background cleanup task deletes the entire temporary job directory.</li>
+            <li><strong>On Cancel:</strong> Clicking <em>Cancel</em> invokes <code>DELETE /api/convert/jobs/{job_id}</code>, immediately removing all temporary input and output files.</li>
+            <li><strong>Automatic Expiration:</strong> Any un-downloaded or abandoned job is automatically purged after <strong>15 minutes (900 seconds)</strong>, or sooner when the Cloud Run instance scales down or restarts.</li>
+        </ul>
+
+        <h2>3. Applicable Laws, Copyright &amp; User Responsibilities</h2>
+        <p>By using ClipOwn PDF Tools, you agree to comply with all applicable local, national, and international laws, including:</p>
+        <ul>
+            <li><strong>Copyright &amp; Intellectual Property (DMCA / Indian Copyright Act):</strong> You must own the copyright or have explicit authorization from the rights holder to convert any document or image you upload.</li>
+            <li><strong>Data Protection &amp; Privacy (GDPR, CCPA &amp; India DPDP Act):</strong> Because ClipOwn operates with data minimization and ephemeral 15-minute processing without user accounts, we do not retain personal document data. Do not upload sensitive government IDs, financial records, or regulated health data unless you accept transient server processing.</li>
+            <li><strong>Prohibited Content:</strong> Uploading malware, unlawful material, or attempting to exploit conversion engines is strictly prohibited and may be blocked by rate limiting.</li>
+        </ul>
+
+        <h2>4. Disclaimer &amp; Limitation of Liability</h2>
+        <p>ClipOwn PDF Tools is provided on an &ldquo;as-is&rdquo; and &ldquo;as-available&rdquo; basis. Always keep a backup copy of your original files before converting.</p>
+
+        <div class="legal-footer">
+            <span>&copy; 2026 ClipOwn. All rights reserved.</span>
+            <span>
+                <a href="/pdf">PDF Tools</a> &bull;
+                <a href="/legal/privacy">General Privacy</a> &bull;
+                <a href="/legal/terms">Terms</a> &bull;
+                <a href="/legal/copyright">Copyright</a>
+            </span>
+        </div>
+    </main>
+</body>
+</html>
