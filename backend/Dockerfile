@@ -18,6 +18,10 @@ RUN apt-get update \
        libreoffice-calc \
        libreoffice-impress \
        fonts-dejavu-core \
+       fonts-liberation \
+       fonts-crosextra-carlito \
+       fonts-crosextra-caladea \
+       fonts-noto-core \
        ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

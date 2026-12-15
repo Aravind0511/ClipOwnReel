@@ -139,10 +139,13 @@ def convert_office_to_pdf(input_path: str, output_dir: str, output_path: str) ->
             status_code=503,
         )
 
+    lo_profile = os.path.join(output_dir, "lo_profile").replace("\\", "/")
     cmd = [
         soffice,
         "--headless",
+        "--nofirststartwizard",
         "--norestore",
+        f"-env:UserInstallation=file://{lo_profile}",
         "--convert-to", "pdf",
         "--outdir", output_dir,
         input_path,
