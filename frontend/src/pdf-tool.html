@@ -200,11 +200,25 @@
                 <p><strong>Completed!</strong> <span id="pdfResultName"></span> (<span id="pdfResultSize"></span>)</p>
                 <div id="pdfStatsContainer"></div>
                 <div class="pdf-actions-row">
-                    <a id="pdfDownloadBtn" href="#" class="pdf-convert-btn">Download File</a>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.55rem;align-items:center;">
+                        <a id="pdfDownloadBtn" href="#" class="pdf-convert-btn">Download File</a>
+                        <button type="button" id="pdfPreviewResultBtn" class="pdf-btn-preview" hidden>
+                            <i data-lucide="eye" aria-hidden="true"></i>
+                            <span>Preview File</span>
+                        </button>
+                    </div>
                     <div style="display:flex;gap:0.5rem;">
                         <button type="button" id="pdfConvertAnotherBtn" class="pdf-btn-ghost">Process Another File</button>
                         <a href="/pdf" class="pdf-btn-ghost">Back to PDF Tools</a>
                     </div>
+                </div>
+                <div id="pdfResultPreviewPanel" class="pdf-result-preview" hidden>
+                    <div class="pdf-result-preview-bar">
+                        <span id="pdfResultPreviewTitle" class="pdf-result-preview-title">File Preview</span>
+                        <div id="pdfResultPreviewControls" class="pdf-result-preview-controls"></div>
+                        <button type="button" id="pdfResultPreviewClose" class="pdf-btn-ghost">Close Preview</button>
+                    </div>
+                    <div id="pdfResultPreviewBody" class="pdf-result-preview-body"></div>
                 </div>
             </div>
 

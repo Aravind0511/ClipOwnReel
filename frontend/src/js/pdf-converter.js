@@ -81,6 +81,20 @@
         return new File([savedBytes], file.name, { type: 'application/pdf' });
     }
 
+    async function mergePdfsClientSide(files) {
+        const PDFLib = await loadPdfLib();
+        const mergedPdf = await PDFLib.PDFDocument.create();
+        for (const f of files) {
+            const buf = await f.arrayBuffer();
+            const srcDoc = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true });
+            const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+            copiedPages.forEach((p) => mergedPdf.addPage(p));
+        }
+        const savedBytes = await mergedPdf.save({ useObjectStreams: false });
+        const stem = (files[0]?.name || 'merged').replace(/\.pdf$/i, '');
+        return new File([savedBytes], `${stem}_merged.pdf`, { type: 'application/pdf' });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         if (window.lucide) window.lucide.createIcons();
 
@@ -110,6 +124,12 @@
         const resultSize = document.getElementById('pdfResultSize');
         const statsContainer = document.getElementById('pdfStatsContainer');
         const downloadBtn = document.getElementById('pdfDownloadBtn');
+        const previewResultBtn = document.getElementById('pdfPreviewResultBtn');
+        const resultPreviewPanel = document.getElementById('pdfResultPreviewPanel');
+        const resultPreviewTitle = document.getElementById('pdfResultPreviewTitle');
+        const resultPreviewControls = document.getElementById('pdfResultPreviewControls');
+        const resultPreviewBody = document.getElementById('pdfResultPreviewBody');
+        const resultPreviewClose = document.getElementById('pdfResultPreviewClose');
         const convertAnotherBtn = document.getElementById('pdfConvertAnotherBtn');
         const errorBox = document.getElementById('pdfErrorBox');
 
@@ -132,8 +152,14 @@
         let redoOps = [];
         let activeDrawTool = 'text';
         let extraUploadFile = null; // image for add-images or sign-pdf
+        let uploadedSigImg = null;
         let sigPadCanvas = null;
         let sigHasInk = false;
+        let latestResultUrl = '';
+        let latestResultName = '';
+        let previewPdfDoc = null;
+        let previewPage = 1;
+        let previewZoom = 1;
 
         if (fileInput) {
             fileInput.accept = tool.accept;
@@ -144,6 +170,233 @@
             if (!errorBox) return;
             errorBox.hidden = !msg;
             errorBox.textContent = msg || '';
+        }
+
+        function updateCompressSizeDisplay() {
+            const rangeEl = document.getElementById('optCompressRange');
+            const levelEl = document.getElementById('optLevel');
+            const badgeEl = document.getElementById('optCompressBadge');
+            const estEl = document.getElementById('optCompressEstimate');
+            if (!rangeEl || !levelEl) return;
+
+            const pct = Number(rangeEl.value || 55);
+            let level = 'recommended';
+            let label = 'Recommended';
+            if (pct <= 35) {
+                level = 'low';
+                label = 'Low (High Quality)';
+            } else if (pct >= 70) {
+                level = 'high';
+                label = 'High (Smallest Size)';
+            }
+            levelEl.value = level;
+            if (badgeEl) badgeEl.textContent = `${pct}% — ${label}`;
+
+            if (estEl) {
+                const origFile = selectedFiles[0];
+                if (!origFile) {
+                    estEl.innerHTML = '<span>Select a PDF file to preview estimated output size</span>';
+                } else {
+                    const estBytes = Math.max(1024, Math.round(origFile.size * (1 - pct / 100)));
+                    estEl.innerHTML = `
+                        <span>Original: <strong>${formatBytes(origFile.size)}</strong></span>
+                        <span>Estimated PDF Size: <strong>~${formatBytes(estBytes)}</strong> (${pct}% smaller)</span>
+                    `;
+                }
+            }
+        }
+
+        let tesseractPromise = null;
+        function loadTesseract() {
+            if (window.Tesseract) return Promise.resolve(window.Tesseract);
+            if (tesseractPromise) return tesseractPromise;
+            tesseractPromise = new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+                s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract.js failed to load.')));
+                s.onerror = () => reject(new Error('Unable to load OCR engine.'));
+                document.head.appendChild(s);
+            });
+            return tesseractPromise;
+        }
+
+        async function extractOcrTextClientSide(file, lang) {
+            const doc = await window.ClipOwnPDFPreview.openPdfDocument(file);
+            const total = doc.numPages;
+            const chunks = [];
+            let tesseractWorker = null;
+
+            for (let p = 1; p <= total; p++) {
+                if (progressStage) progressStage.textContent = `Extracting text from page ${p} of ${total}...`;
+                if (progressFill) progressFill.style.inlineSize = `${Math.min(92, Math.round((p / total) * 85))}%`;
+
+                const page = await doc.getPage(p);
+                const content = await page.getTextContent();
+                const pageText = (content.items || []).map((it) => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+
+                if (pageText.length >= 10) {
+                    chunks.push(`--- Page ${p} ---\n${pageText}`);
+                } else {
+                    if (progressStage) progressStage.textContent = `Running OCR scan on page ${p} of ${total}...`;
+                    const tmpCanvas = document.createElement('canvas');
+                    await window.ClipOwnPDFPreview.renderPageToCanvas(doc, p, tmpCanvas, 1200);
+                    const Tesseract = await loadTesseract();
+                    if (!tesseractWorker) {
+                        tesseractWorker = await Tesseract.createWorker(lang || 'eng');
+                    }
+                    const { data } = await tesseractWorker.recognize(tmpCanvas);
+                    const scanned = (data && data.text ? data.text : '').trim();
+                    chunks.push(`--- Page ${p} (OCR) ---\n${scanned || '[No text detected on this page]'}`);
+                }
+            }
+
+            if (tesseractWorker) {
+                try { await tesseractWorker.terminate(); } catch (_) {}
+            }
+            return chunks.join('\n\n');
+        }
+
+        function renderOcrOutputPanel(extractedText, baseFilename) {
+            if (!statsContainer) return;
+            const safeText = String(extractedText || '').trim();
+            statsContainer.innerHTML = `
+                <div class="pdf-ocr-box">
+                    <div class="pdf-ocr-header">
+                        <strong>Extracted Text (${safeText.length} characters)</strong>
+                        <div class="pdf-ocr-actions">
+                            <button type="button" id="pdfOcrCopyBtn" class="pdf-btn-ghost">Copy Text</button>
+                            <button type="button" id="pdfOcrTxtBtn" class="pdf-btn-ghost">Download .TXT</button>
+                        </div>
+                    </div>
+                    <textarea id="pdfOcrOutput" class="pdf-ocr-textarea" readonly>${safeText.replace(/</g, '&lt;')}</textarea>
+                </div>
+            `;
+            const copyBtn = document.getElementById('pdfOcrCopyBtn');
+            const txtBtn = document.getElementById('pdfOcrTxtBtn');
+            if (copyBtn) {
+                copyBtn.addEventListener('click', async () => {
+                    try {
+                        await navigator.clipboard.writeText(safeText);
+                        copyBtn.textContent = 'Copied!';
+                        setTimeout(() => { copyBtn.textContent = 'Copy Text'; }, 1600);
+                    } catch (_) {}
+                });
+            }
+            if (txtBtn) {
+                txtBtn.addEventListener('click', () => {
+                    const blob = new Blob([safeText], { type: 'text/plain;charset=utf-8' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `${(baseFilename || 'ocr_output').replace(/\.pdf$/i, '')}_extracted.txt`;
+                    a.click();
+                });
+            }
+        }
+
+        async function renderPreviewPage() {
+            if (!previewPdfDoc || !resultPreviewBody) return;
+            const totalPages = previewPdfDoc.numPages;
+            resultPreviewBody.innerHTML = '<div id="pdfPreviewScrollStack" class="pdf-preview-scroll-stack"></div>';
+            const stack = document.getElementById('pdfPreviewScrollStack');
+            if (!stack) return;
+
+            if (resultPreviewControls) {
+                resultPreviewControls.innerHTML = `
+                    <span class="pdf-page-badge">${totalPages} ${totalPages === 1 ? 'Page' : 'Pages'}</span>
+                    <button type="button" id="rpZoomOut" class="pdf-tool-btn">-</button>
+                    <span class="pdf-zoom-badge">${Math.round(previewZoom * 100)}%</span>
+                    <button type="button" id="rpZoomIn" class="pdf-tool-btn">+</button>
+                `;
+                const ziBtn = document.getElementById('rpZoomIn');
+                const zoBtn = document.getElementById('rpZoomOut');
+                if (zoBtn) zoBtn.addEventListener('click', () => { previewZoom = Math.max(0.6, +(previewZoom - 0.15).toFixed(2)); renderPreviewPage(); });
+                if (ziBtn) ziBtn.addEventListener('click', () => { previewZoom = Math.min(2.0, +(previewZoom + 0.15).toFixed(2)); renderPreviewPage(); });
+            }
+
+            const targetW = Math.round(680 * previewZoom);
+            for (let p = 1; p <= totalPages; p++) {
+                const wrap = document.createElement('div');
+                wrap.className = 'pdf-preview-canvas-wrap';
+                const label = document.createElement('div');
+                label.className = 'pdf-preview-page-label';
+                label.textContent = `Page ${p} of ${totalPages}`;
+                const canvas = document.createElement('canvas');
+                wrap.appendChild(label);
+                wrap.appendChild(canvas);
+                stack.appendChild(wrap);
+                await window.ClipOwnPDFPreview.renderPageToCanvas(previewPdfDoc, p, canvas, targetW);
+            }
+        }
+
+        async function openResultPreview() {
+            if (!latestResultUrl || !resultPreviewPanel || !resultPreviewBody) return;
+            resultPreviewPanel.hidden = false;
+            if (resultPreviewTitle) resultPreviewTitle.textContent = `Preview: ${latestResultName}`;
+            if (resultPreviewControls) resultPreviewControls.innerHTML = '';
+            resultPreviewBody.innerHTML = '<p class="pdf-preview-loading">Loading preview...</p>';
+
+            const lower = (latestResultName || '').toLowerCase();
+            try {
+                if (lower.endsWith('.pdf')) {
+                    const resp = await fetch(latestResultUrl);
+                    const buf = await resp.arrayBuffer();
+                    const pdfjs = await window.ClipOwnPDFPreview.loadPdfJs();
+                    previewPdfDoc = await pdfjs.getDocument({ data: buf }).promise;
+                    previewPage = 1;
+                    previewZoom = 1;
+                    await renderPreviewPage();
+                } else if (/\.(png|jpg|jpeg|webp)$/.test(lower)) {
+                    resultPreviewBody.innerHTML = `<img src="${latestResultUrl}" alt="${latestResultName}" class="pdf-result-preview-img">`;
+                } else if (lower.endsWith('.txt')) {
+                    const resp = await fetch(latestResultUrl);
+                    const txt = await resp.text();
+                    resultPreviewBody.innerHTML = `<pre class="pdf-result-preview-text"></pre>`;
+                    const pre = resultPreviewBody.querySelector('pre');
+                    if (pre) pre.textContent = txt;
+                } else {
+                    resultPreviewBody.innerHTML = `<p class="pdf-preview-note">Preview is available for PDF, image, and text files. Click <strong>Download File</strong> above to open <strong>${latestResultName}</strong>.</p>`;
+                }
+            } catch (e) {
+                resultPreviewBody.innerHTML = `<p class="pdf-preview-note">Unable to render preview (${e.message || 'error'}). You can still download the file above.</p>`;
+            }
+        }
+
+        if (previewResultBtn) {
+            previewResultBtn.addEventListener('click', () => {
+                if (resultPreviewPanel && !resultPreviewPanel.hidden) {
+                    resultPreviewPanel.hidden = true;
+                } else {
+                    openResultPreview();
+                }
+            });
+        }
+        if (resultPreviewClose) {
+            resultPreviewClose.addEventListener('click', () => {
+                if (resultPreviewPanel) resultPreviewPanel.hidden = true;
+            });
+        }
+
+        function setResultReady({ url, filename, size, statsHtml, ocrText }) {
+            isProcessing = false;
+            if (progressBox) progressBox.hidden = true;
+            if (resultBox) resultBox.hidden = false;
+            if (resultPreviewPanel) resultPreviewPanel.hidden = true;
+            latestResultUrl = url;
+            latestResultName = filename || 'output.pdf';
+            if (resultName) resultName.textContent = latestResultName;
+            if (resultSize) resultSize.textContent = formatBytes(size || 0);
+            if (downloadBtn) {
+                downloadBtn.href = latestResultUrl;
+                downloadBtn.download = latestResultName;
+            }
+            if (previewResultBtn) previewResultBtn.hidden = false;
+            if (ocrText !== undefined) {
+                renderOcrOutputPanel(ocrText, latestResultName);
+            } else if (statsContainer) {
+                statsContainer.innerHTML = statsHtml || '';
+            }
+            if (window.lucide) window.lucide.createIcons();
+            renderFiles();
         }
 
         function renderSettings() {
@@ -185,8 +438,26 @@
             } else if (ui === 'compress') {
                 settingsPanel.hidden = false;
                 settingsPanel.innerHTML = `
-                    <div class="pdf-field"><label for="optLevel">Compression Level</label><select id="optLevel"><option value="low">Low (Highest Quality)</option><option value="recommended" selected>Recommended (Balanced)</option><option value="high">High (Smallest Size)</option></select></div>
+                    <div class="pdf-field pdf-field-full">
+                        <div class="pdf-compress-header">
+                            <label for="optCompressRange">Compression Level</label>
+                            <span id="optCompressBadge" class="pdf-compress-badge">55% — Recommended</span>
+                        </div>
+                        <input type="range" id="optCompressRange" class="pdf-range-slider" min="10" max="90" step="5" value="55">
+                        <input type="hidden" id="optLevel" value="recommended">
+                        <div class="pdf-compress-ticks">
+                            <span>Low (High Quality)</span>
+                            <span>Recommended</span>
+                            <span>High (Smallest Size)</span>
+                        </div>
+                        <div id="optCompressEstimate" class="pdf-compress-estimate"></div>
+                    </div>
                 `;
+                const rangeEl = document.getElementById('optCompressRange');
+                if (rangeEl) {
+                    rangeEl.addEventListener('input', updateCompressSizeDisplay);
+                    updateCompressSizeDisplay();
+                }
             } else if (ui === 'page-numbers') {
                 settingsPanel.hidden = false;
                 settingsPanel.innerHTML = `
@@ -244,12 +515,28 @@
                 settingsPanel.hidden = false;
                 settingsPanel.innerHTML = `
                     <div class="pdf-field"><label for="optExtraImg">Or Upload Signature Image</label><input type="file" id="optExtraImg" accept=".png,.jpg,.jpeg"></div>
-                    <div class="pdf-field"><label for="optPages">Page(s)</label><input type="text" id="optPages" value="1"></div>
+                    <div class="pdf-field"><label for="optPages">Page(s)</label><input type="text" id="optPages" value="1" placeholder="1 or all"></div>
                     <div class="pdf-field"><label for="optX">X (pt)</label><input type="number" id="optX" value="72"></div>
-                    <div class="pdf-field"><label for="optY">Y (pt)</label><input type="number" id="optY" value="620"></div>
+                    <div class="pdf-field"><label for="optY">Y (pt)</label><input type="number" id="optY" value="560"></div>
+                    <div class="pdf-field"><label for="optSigW">Signature Width (pt)</label><input type="range" id="optSigW" class="pdf-range-slider" min="60" max="360" step="10" value="160"></div>
                 `;
                 document.getElementById('optExtraImg').addEventListener('change', (e) => {
                     extraUploadFile = e.target.files[0] || null;
+                    uploadedSigImg = null;
+                    if (extraUploadFile) {
+                        const img = new Image();
+                        img.onload = () => {
+                            uploadedSigImg = img;
+                            window.dispatchEvent(new CustomEvent('clipown-sig-updated'));
+                        };
+                        img.src = URL.createObjectURL(extraUploadFile);
+                    } else {
+                        window.dispatchEvent(new CustomEvent('clipown-sig-updated'));
+                    }
+                });
+                ['optPages', 'optX', 'optY', 'optSigW'].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) el.addEventListener('input', () => window.dispatchEvent(new CustomEvent('clipown-sig-updated')));
                 });
             } else {
                 settingsPanel.hidden = true;
@@ -523,7 +810,7 @@
                 };
                 const startSig = (e) => { drawingSig = true; sigHasInk = true; const [x, y] = getPos(e); sctx.beginPath(); sctx.moveTo(x, y); };
                 const moveSig = (e) => { if (!drawingSig) return; e.preventDefault(); const [x, y] = getPos(e); sctx.lineTo(x, y); sctx.stroke(); };
-                const endSig = () => { drawingSig = false; };
+                const endSig = () => { if (drawingSig) { drawingSig = false; redrawOverlay(); } };
                 sigPadCanvas.addEventListener('mousedown', startSig);
                 sigPadCanvas.addEventListener('mousemove', moveSig);
                 window.addEventListener('mouseup', endSig);
@@ -533,7 +820,9 @@
                 document.getElementById('sigClearBtn').addEventListener('click', () => {
                     sctx.clearRect(0, 0, sigPadCanvas.width, sigPadCanvas.height);
                     sigHasInk = false;
+                    redrawOverlay();
                 });
+                window.addEventListener('clipown-sig-updated', () => redrawOverlay());
             }
 
             function drawArrowShape(ctx, x1, y1, x2, y2) {
@@ -626,11 +915,53 @@
                 if (rBtn) rBtn.disabled = redoOps.length === 0;
             }
 
+            function isPageTargeted(pagesStr, pageNum) {
+                const clean = String(pagesStr || '1').trim().toLowerCase();
+                if (!clean || clean === 'all') return true;
+                return clean.split(',').some((part) => {
+                    const p = part.trim();
+                    if (p.includes('-')) {
+                        const [a, b] = p.split('-').map(Number);
+                        return pageNum >= a && pageNum <= b;
+                    }
+                    return Number(p) === pageNum;
+                });
+            }
+
             function redrawOverlay(previewOp = null) {
                 const ctx = overlayCanvas.getContext('2d');
                 ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
                 editorOps.filter((o) => o.page === currentPage).forEach((op) => drawSingleOp(ctx, op));
                 if (previewOp) drawSingleOp(ctx, previewOp);
+
+                if (isSign) {
+                    const pagesStr = (document.getElementById('optPages') || {}).value || '1';
+                    if (isPageTargeted(pagesStr, currentPage)) {
+                        const sx = Number((document.getElementById('optX') || {}).value || 72) * viewerScale;
+                        const sy = Number((document.getElementById('optY') || {}).value || 560) * viewerScale;
+                        const sw = Number((document.getElementById('optSigW') || {}).value || 160) * viewerScale;
+                        const sigSrc = uploadedSigImg || (sigHasInk && sigPadCanvas ? sigPadCanvas : null);
+                        const ratio = uploadedSigImg ? (uploadedSigImg.height / Math.max(1, uploadedSigImg.width)) : (140 / 420);
+                        const sh = Math.max(24, sw * ratio);
+
+                        ctx.save();
+                        ctx.strokeStyle = '#ec4899';
+                        ctx.fillStyle = 'rgba(236, 72, 153, 0.06)';
+                        ctx.setLineDash([5, 4]);
+                        ctx.lineWidth = 1.5;
+                        ctx.fillRect(sx, sy, sw, sh);
+                        ctx.strokeRect(sx, sy, sw, sh);
+                        ctx.setLineDash([]);
+                        if (sigSrc) {
+                            ctx.drawImage(sigSrc, sx, sy, sw, sh);
+                        } else {
+                            ctx.fillStyle = '#9d174d';
+                            ctx.font = 'bold 11px sans-serif';
+                            ctx.fillText('Signature Placement', sx + 6, sy + sh / 2 + 4);
+                        }
+                        ctx.restore();
+                    }
+                }
                 updateEditorCounts();
             }
 
@@ -781,7 +1112,8 @@
                     const pIn = document.getElementById('optPages');
                     if (xIn) xIn.value = String(Math.round(px));
                     if (yIn) yIn.value = String(Math.round(py));
-                    if (pIn) pIn.value = String(currentPage);
+                    if (pIn && pIn.value.trim().toLowerCase() !== 'all') pIn.value = String(currentPage);
+                    redrawOverlay();
                     return;
                 }
 
@@ -894,6 +1226,7 @@
             if (fileCountEl) fileCountEl.textContent = String(selectedFiles.length);
             if (clearAllBtn) clearAllBtn.hidden = !hasFiles;
             if (convertBtn) convertBtn.disabled = !hasFiles || isProcessing;
+            updateCompressSizeDisplay();
 
             selectedFiles.forEach((file, idx) => {
                 const ext = (file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
@@ -1002,31 +1335,34 @@
                 if (data.status === 'completed') {
                     clearInterval(pollTimer);
                     pollTimer = null;
-                    isProcessing = false;
-                    if (progressBox) progressBox.hidden = true;
-                    if (resultBox) resultBox.hidden = false;
-                    if (resultName) resultName.textContent = data.output_filename || 'output.pdf';
-                    if (resultSize) resultSize.textContent = formatBytes(data.output_size || 0);
-
-                    if (statsContainer) {
-                        if (data.stats && typeof data.stats.percent_saved === 'number') {
-                            statsContainer.innerHTML = `
-                                <div class="pdf-stats-grid">
-                                    <div class="pdf-stat-box">Original<strong>${formatBytes(data.stats.original_size)}</strong></div>
-                                    <div class="pdf-stat-box">Compressed<strong>${formatBytes(data.stats.compressed_size)}</strong></div>
-                                    <div class="pdf-stat-box">Saved<strong>${data.stats.percent_saved}% (${formatBytes(data.stats.bytes_saved)})</strong></div>
-                                </div>
-                            `;
-                        } else {
-                            statsContainer.innerHTML = '';
+                    let finalUrl = dlUrl;
+                    let finalSize = data.output_size || 0;
+                    try {
+                        const dlResp = await fetch(dlUrl);
+                        if (dlResp.ok) {
+                            const dlBlob = await dlResp.blob();
+                            if (dlBlob && dlBlob.size > 0) {
+                                finalUrl = URL.createObjectURL(dlBlob);
+                                finalSize = dlBlob.size;
+                            }
                         }
+                    } catch (_) {}
+                    let statsHtml = '';
+                    if (data.stats && typeof data.stats.percent_saved === 'number') {
+                        statsHtml = `
+                            <div class="pdf-stats-grid">
+                                <div class="pdf-stat-box">Original<strong>${formatBytes(data.stats.original_size)}</strong></div>
+                                <div class="pdf-stat-box">Compressed<strong>${formatBytes(data.stats.compressed_size)}</strong></div>
+                                <div class="pdf-stat-box">Saved<strong>${data.stats.percent_saved}% (${formatBytes(data.stats.bytes_saved)})</strong></div>
+                            </div>
+                        `;
                     }
-
-                    if (downloadBtn) {
-                        downloadBtn.href = dlUrl;
-                        downloadBtn.download = data.output_filename || 'output.pdf';
-                    }
-                    renderFiles();
+                    setResultReady({
+                        url: finalUrl,
+                        filename: data.output_filename || 'output.pdf',
+                        size: finalSize,
+                        statsHtml,
+                    });
                 } else if (data.status === 'failed') {
                     clearInterval(pollTimer);
                     pollTimer = null;
@@ -1156,23 +1492,31 @@
                             if (otherOps.length === 0) {
                                 if (progressFill) progressFill.style.inlineSize = '100%';
                                 if (progressStage) progressStage.textContent = 'Finalizing PDF...';
-                                isProcessing = false;
-                                if (progressBox) progressBox.hidden = true;
-                                if (resultBox) resultBox.hidden = false;
                                 const outName = selectedFiles[0].name.replace(/\.pdf$/i, '') + '_edited.pdf';
-                                const blobUrl = URL.createObjectURL(updatedFile);
-                                if (resultName) resultName.textContent = outName;
-                                if (resultSize) resultSize.textContent = formatBytes(updatedFile.size);
-                                if (downloadBtn) {
-                                    downloadBtn.href = blobUrl;
-                                    downloadBtn.download = outName;
-                                }
-                                renderFiles();
+                                setResultReady({
+                                    url: URL.createObjectURL(updatedFile),
+                                    filename: outName,
+                                    size: updatedFile.size,
+                                });
                                 return;
                             }
                             formData.set('file', updatedFile);
                             formData.set('operations', JSON.stringify(otherOps));
                         }
+                    }
+
+                    if (slug === 'ocr-pdf') {
+                        const lang = val('optOcrLang') || 'eng';
+                        const extractedText = await extractOcrTextClientSide(selectedFiles[0], lang);
+                        const txtName = selectedFiles[0].name.replace(/\.pdf$/i, '') + '_ocr.txt';
+                        const txtBlob = new Blob([extractedText], { type: 'text/plain;charset=utf-8' });
+                        setResultReady({
+                            url: URL.createObjectURL(txtBlob),
+                            filename: txtName,
+                            size: txtBlob.size,
+                            ocrText: extractedText,
+                        });
+                        return;
                     }
 
                     const res = await fetch(endpoint, { method: 'POST', body: formData });
@@ -1181,6 +1525,22 @@
                     activeJobId = data.job_id;
                     pollTimer = setInterval(() => pollStatus(activeJobId), 500);
                 } catch (err) {
+                    if (slug === 'merge-pdf' && selectedFiles.length >= 2) {
+                        try {
+                            if (progressStage) progressStage.textContent = 'Merging PDFs in browser...';
+                            if (progressFill) progressFill.style.inlineSize = '75%';
+                            const mergedFile = await mergePdfsClientSide(selectedFiles);
+                            if (progressFill) progressFill.style.inlineSize = '100%';
+                            setResultReady({
+                                url: URL.createObjectURL(mergedFile),
+                                filename: mergedFile.name,
+                                size: mergedFile.size,
+                            });
+                            return;
+                        } catch (fallbackErr) {
+                            err = fallbackErr;
+                        }
+                    }
                     isProcessing = false;
                     if (progressBox) progressBox.hidden = true;
                     showError(err.message || 'Upload failed.');
