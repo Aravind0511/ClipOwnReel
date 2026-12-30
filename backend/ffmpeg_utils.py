@@ -377,7 +377,9 @@ def _build_mux_cmd(
     cmd.extend(["-i", video_src])
     if clean_headers:
         cmd.extend(["-headers", clean_headers])
-    _append_seek_duration(cmd, audio_start, duration)
+    # Only seek audio to align start offset; do not force -t truncation on the full video stream.
+    # -shortest keeps the output matched to the full real length of the video track.
+    _append_seek_duration(cmd, audio_start, None)
     cmd.extend([
         "-i", audio_src,
         "-map", "0:v:0",
@@ -387,10 +389,6 @@ def _build_mux_cmd(
         "-shortest",
         "-movflags", "+faststart",
     ])
-    if duration is not None:
-        dur = float(duration)
-        if math.isfinite(dur) and dur > 0:
-            cmd.extend(["-t", f"{dur:.3f}"])
     cmd.append(out_file)
     return cmd
 

@@ -79,7 +79,7 @@ def register_media_meta(shortcode: str, data: dict):
     meta = {
         'shortcode': sc,
         'audio_start_offset': float(data.get('audio_start_offset') or 0.0),
-        'duration_seconds': float(data.get('duration_seconds') or 30.0),
+        'duration_seconds': float(data.get('duration_seconds') or 0.0),
         'download_url_audio': data.get('download_url_audio'),
         'download_url_hd': data.get('download_url_hd'),
         'download_url_sd': data.get('download_url_sd'),
@@ -780,8 +780,8 @@ def parse_product_media_dict(item: dict, index: int = 1, shortcode: str = "") ->
         height = versions[0].get('height', 1920) if versions else 1920
         cands = (item.get('image_versions2') or {}).get('candidates') or []
         thumb = cands[0].get('url') if cands else None
-        raw_dur = float(item.get('video_duration', 30.0) or 30.0)
-        dur_str = format_duration(raw_dur)
+        raw_dur = float(item.get('video_duration') or 0.0)
+        dur_str = format_duration(raw_dur) if raw_dur > 0 else 'Full Video'
 
         audio_offset = 0.0
         dash_audio_url = _select_best_dash_audio(item.get('video_dash_manifest', ''))
@@ -1034,8 +1034,8 @@ def extract_via_direct_api(url: str, cookie_string: str = None, cookie_override:
                         separate_audio_url = None
                         audio_start_offset = 0.0
 
-                raw_duration = float(item.get('video_duration', 30.0) or 30.0)
-                duration = format_duration(raw_duration)
+                raw_duration = float(item.get('video_duration') or 0.0)
+                duration = format_duration(raw_duration) if raw_duration > 0 else 'Full Video'
 
                 res = {
                     'success': True,
@@ -1047,7 +1047,7 @@ def extract_via_direct_api(url: str, cookie_string: str = None, cookie_override:
                     'author_avatar': author_avatar,
                     'thumbnail': thumbnail,
                     'duration': duration,
-                    'duration_seconds': max(1.0, round(raw_duration, 1)),
+                    'duration_seconds': round(raw_duration, 1) if raw_duration > 0 else 0.0,
                     'audio_start_offset': audio_start_offset,
                     'format': 'MP4 (H.264)',
                     'resolution': f'{hd_width} x {hd_height}',
@@ -1160,8 +1160,8 @@ def extract_via_ytdlp(url: str, cookie_string: str = None, cookie_override: str 
                                 w = v_formats[-1].get('width', 1080) or 1080
                                 h = v_formats[-1].get('height', 1920) or 1920
                                 th = e.get('thumbnail')
-                                dur = format_duration(e.get('duration', 30.0))
-                                dur_sec = float(e.get('duration', 30.0) or 30.0)
+                                dur_sec = float(e.get('duration') or 0.0)
+                                dur = format_duration(dur_sec) if dur_sec > 0 else 'Full Video'
                                 a_formats = [
                                     f for f in e_formats
                                     if f.get('url') and (
@@ -1437,10 +1437,8 @@ def extract_via_ytdlp(url: str, cookie_string: str = None, cookie_override: str 
             author = info.get('channel') or info.get('uploader') or 'instagram_user'
             thumbnail = info.get('thumbnail')
 
-            raw_duration = info.get('duration')
-            if not raw_duration or raw_duration <= 0:
-                raw_duration = 30.0
-            duration = format_duration(raw_duration)
+            raw_duration = float(info.get('duration') or 0.0)
+            duration = format_duration(raw_duration) if raw_duration > 0 else 'Full Video'
             resolution = f"{hd_width} x {hd_height}"
             size = format_filesize(info.get('filesize') or info.get('filesize_approx'))
 
@@ -1454,7 +1452,7 @@ def extract_via_ytdlp(url: str, cookie_string: str = None, cookie_override: str 
                 "author_avatar": _default_avatar_url(author),
                 "thumbnail": thumbnail,
                 "duration": duration,
-                "duration_seconds": max(1.0, round(raw_duration, 1)),
+                "duration_seconds": round(raw_duration, 1) if raw_duration > 0 else 0.0,
                 "audio_start_offset": audio_start_offset,
                 "format": "MP4 (H.264)",
                 "resolution": resolution,
@@ -1629,8 +1627,10 @@ def extract_instagram_media(url: str, cookie_string: str = None, cookie_override
         if direct_res and direct_res.get('success'):
             if direct_res.get('author_avatar') and direct_res['author_avatar'].startswith('http'):
                 yt_res['author_avatar'] = direct_res['author_avatar']
-            if direct_res.get('duration_seconds') and direct_res['duration_seconds'] > 0:
-                yt_res['duration_seconds'] = direct_res['duration_seconds']
+            direct_dur = float(direct_res.get('duration_seconds') or 0.0)
+            yt_dur = float(yt_res.get('duration_seconds') or 0.0)
+            if direct_dur > 0 and (yt_dur <= 0 or direct_dur > yt_dur):
+                yt_res['duration_seconds'] = direct_dur
                 if direct_res.get('duration'):
                     yt_res['duration'] = direct_res['duration']
             if direct_res.get('author') and direct_res['author'] != 'instagram_user':

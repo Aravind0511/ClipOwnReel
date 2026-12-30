@@ -40,8 +40,8 @@
     --radius-md: 14px;
     --radius-lg: 20px;
     --radius-xl: 28px;
-    --shadow-glass: 0 20px 40px -15px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--border-subtle);
-    --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.45);
+    --shadow-glass: 0 20px 40px -18px rgba(44, 36, 27, 0.16), 0 0 0 1px var(--border-subtle);
+    --shadow-card: 0 12px 30px -10px rgba(44, 36, 27, 0.14);
     --shadow-glow: 0 0 30px rgba(225, 48, 108, 0.25);
 
     /* Transitions */
@@ -461,8 +461,9 @@ input {
     padding: 16px;
     border-radius: var(--radius-xl);
     position: relative;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(18, 20, 33, 0.78);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-glass);
 }
 
 .download-form {
@@ -477,7 +478,7 @@ input {
     display: flex;
     align-items: center;
     flex: 1;
-    background: rgba(10, 11, 18, 0.7);
+    background: #ffffff;
     border: 1.5px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     padding: 6px 14px 6px 18px;
@@ -526,8 +527,8 @@ input {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    color: var(--text-muted);
-    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    background: #efe8dc;
     transition: all var(--transition-fast);
 }
 
@@ -538,7 +539,7 @@ input {
 
 .btn-icon:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.12);
+    background: #e2d7c5;
 }
 
 .btn-secondary {
@@ -547,7 +548,7 @@ input {
     gap: 6px;
     padding: 8px 16px;
     border-radius: var(--radius-md);
-    background: rgba(255, 255, 255, 0.08);
+    background: #efe8dc;
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
     font-size: 0.88rem;
@@ -563,8 +564,8 @@ input {
 }
 
 .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: #e5dac7;
+    border-color: var(--border-hover);
     transform: translateY(-1px);
 }
 
@@ -646,12 +647,12 @@ input {
     align-items: center;
     gap: 5px;
     font-size: 0.78rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    background: rgba(255, 255, 255, 0.04);
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: #efe8dc;
     padding: 4px 10px;
     border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-subtle);
 }
 
 .tag svg {
@@ -704,8 +705,9 @@ input {
 .result-card {
     padding: 24px;
     border-radius: var(--radius-xl);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(18, 21, 35, 0.85);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-secondary);
+    box-shadow: var(--shadow-glass);
     text-align: left;
 }
 
@@ -739,8 +741,8 @@ input {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    color: var(--text-muted);
-    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    background: #efe8dc;
     transition: all var(--transition-fast);
 }
 
@@ -751,7 +753,7 @@ input {
 
 .btn-close-card:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.15);
+    background: #e2d7c5;
 }
 
 .result-content-grid {
@@ -918,7 +920,7 @@ input {
     display: flex;
     gap: 12px;
     padding: 12px 16px;
-    background: rgba(0, 0, 0, 0.25);
+    background: #efe8dc;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-subtle);
 }
@@ -998,26 +1000,26 @@ input {
 }
 
 .btn-sd {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--border-subtle);
+    background: #efe8dc;
+    border: 1px solid var(--border-hover);
     color: var(--text-primary);
 }
 
 .btn-sd:hover {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: #e5dac7;
+    border-color: #bfa989;
     transform: translateY(-1px);
 }
 
 .btn-audio {
-    background: rgba(121, 40, 202, 0.15);
-    border: 1px solid rgba(121, 40, 202, 0.35);
-    color: #c084fc;
+    background: rgba(168, 85, 247, 0.12);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    color: #6b21a8;
 }
 
 .btn-audio:hover {
-    background: rgba(121, 40, 202, 0.25);
-    border-color: rgba(121, 40, 202, 0.55);
+    background: rgba(168, 85, 247, 0.2);
+    border-color: rgba(168, 85, 247, 0.55);
     transform: translateY(-1px);
 }
 
@@ -1105,7 +1107,7 @@ input {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #ff6b8b;
+    color: #be185d;
 }
 
 .trim-status-pill {
@@ -1113,9 +1115,9 @@ input {
     font-weight: 700;
     padding: 2px 7px;
     border-radius: 20px;
-    background: rgba(0, 210, 255, 0.15);
-    color: #00d2ff;
-    border: 1px solid rgba(0, 210, 255, 0.3);
+    background: rgba(14, 165, 233, 0.14);
+    color: #0369a1;
+    border: 1px solid rgba(14, 165, 233, 0.35);
 }
 
 .trim-heading {
@@ -1129,19 +1131,19 @@ input {
     display: flex;
     align-items: center;
     gap: 6px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #efe8dc;
     border: 1px solid var(--border-subtle);
     border-radius: 6px;
     padding: 4px 10px;
     font-size: 0.76rem;
     font-weight: 600;
-    color: var(--text-secondary);
+    color: var(--text-primary);
     transition: all var(--transition-fast);
 }
 
 .btn-trim-toggle:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.1);
+    background: #e2d7c5;
 }
 
 .btn-trim-toggle svg {
@@ -1153,7 +1155,7 @@ input {
 .trim-controls-area {
     margin-top: 14px;
     padding-top: 14px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--border-subtle);
 }
 
 .trim-controls-area.collapsed {
@@ -1172,35 +1174,35 @@ input {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 6px 8px;
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 8px 8px;
+    background: #efe8dc;
+    border: 1px solid #d8cab4;
     border-radius: var(--radius-sm);
 }
 
 .time-chip.highlight-chip {
     background: rgba(225, 48, 108, 0.12);
-    border-color: rgba(225, 48, 108, 0.4);
+    border-color: rgba(225, 48, 108, 0.45);
 }
 
 .time-chip-label {
     font-size: 0.65rem;
-    font-weight: 600;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .time-chip-val {
     font-family: var(--font-heading);
-    font-size: 0.92rem;
+    font-size: 0.96rem;
     font-weight: 700;
     color: var(--text-primary);
     margin-top: 2px;
 }
 
 .time-chip.highlight-chip .time-chip-val {
-    color: #ff6b8b;
+    color: #be185d;
 }
 
 /* Timeline Track & Overlaid Dual Range Inputs */
@@ -1336,9 +1338,9 @@ input {
 }
 
 .preset-chip.active {
-    background: rgba(225, 48, 108, 0.2);
+    background: #e1306c;
     border-color: #e1306c;
-    color: #fff;
+    color: #ffffff;
 }
 
 .btn-preview-segment {
@@ -1346,12 +1348,12 @@ input {
     align-items: center;
     gap: 6px;
     font-size: 0.76rem;
-    font-weight: 600;
+    font-weight: 700;
     padding: 4px 10px;
     border-radius: 6px;
-    background: rgba(0, 210, 255, 0.12);
-    border: 1px solid rgba(0, 210, 255, 0.35);
-    color: #00d2ff;
+    background: rgba(14, 165, 233, 0.12);
+    border: 1px solid rgba(14, 165, 233, 0.38);
+    color: #0369a1;
     transition: all var(--transition-fast);
     cursor: pointer;
 }
@@ -1362,8 +1364,8 @@ input {
 }
 
 .btn-preview-segment:hover {
-    background: rgba(0, 210, 255, 0.25);
-    border-color: rgba(0, 210, 255, 0.6);
+    background: rgba(14, 165, 233, 0.22);
+    border-color: rgba(14, 165, 233, 0.65);
     transform: translateY(-1px);
 }
 
@@ -1416,29 +1418,30 @@ input {
 }
 
 .btn-trim-video {
-    background: linear-gradient(135deg, rgba(225, 48, 108, 0.22), rgba(188, 24, 136, 0.22));
-    border-color: rgba(225, 48, 108, 0.45);
-    color: #fff;
+    background: var(--ig-gradient);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(220, 39, 67, 0.25);
 }
 
 .btn-trim-video:hover:not(:disabled) {
-    background: linear-gradient(135deg, rgba(225, 48, 108, 0.38), rgba(188, 24, 136, 0.38));
-    border-color: rgba(225, 48, 108, 0.85);
+    background: var(--ig-gradient-hover);
+    border-color: transparent;
     transform: translateY(-2px);
-    box-shadow: 0 4px 18px rgba(225, 48, 108, 0.35);
+    box-shadow: 0 6px 20px rgba(225, 48, 108, 0.4);
 }
 
 .btn-trim-audio {
-    background: linear-gradient(135deg, rgba(121, 40, 202, 0.18), rgba(59, 130, 246, 0.18));
-    border-color: rgba(121, 40, 202, 0.4);
-    color: #c084fc;
+    background: rgba(147, 51, 234, 0.14);
+    border-color: rgba(147, 51, 234, 0.45);
+    color: #581c87;
 }
 
 .btn-trim-audio:hover:not(:disabled) {
-    background: linear-gradient(135deg, rgba(121, 40, 202, 0.32), rgba(59, 130, 246, 0.32));
-    border-color: rgba(121, 40, 202, 0.75);
+    background: rgba(147, 51, 234, 0.22);
+    border-color: rgba(147, 51, 234, 0.7);
     transform: translateY(-2px);
-    box-shadow: 0 4px 18px rgba(121, 40, 202, 0.3);
+    box-shadow: 0 4px 16px rgba(147, 51, 234, 0.25);
 }
 
 .btn-trim-download:disabled {
@@ -1569,7 +1572,7 @@ input {
 }
 
 .bg-subtle {
-    background: rgba(12, 14, 23, 0.6);
+    background: #ebe3d5;
     border-top: 1px solid var(--border-subtle);
     border-bottom: 1px solid var(--border-subtle);
 }
@@ -1803,7 +1806,7 @@ input {
    Footer
    -------------------------------------------------------------------------- */
 .site-footer {
-    background: #06070b;
+    background: #ebe3d5;
     border-top: 1px solid var(--border-subtle);
     padding: 70px 0 35px;
     position: relative;
@@ -1880,7 +1883,7 @@ input {
 }
 
 .footer-links-list li a:hover {
-    color: #fff;
+    color: var(--text-primary);
     transform: translateX(4px);
 }
 
@@ -1888,7 +1891,7 @@ input {
 .contact-card {
     padding: 18px 20px;
     border-radius: var(--radius-md);
-    background: rgba(18, 21, 35, 0.7);
+    background: var(--bg-secondary);
     border: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
@@ -2082,13 +2085,13 @@ input {
     gap: 10px;
     padding: 14px 20px;
     border-radius: var(--radius-md);
-    background: rgba(22, 26, 42, 0.95);
+    background: var(--bg-secondary);
     backdrop-filter: blur(16px);
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
     font-size: 0.9rem;
     font-weight: 500;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 10px 30px rgba(44, 36, 27, 0.16);
     transform: translateY(20px);
     opacity: 0;
     animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -2463,11 +2466,11 @@ input {
 .modal-card {
     width: 100%;
     max-width: 580px;
-    background: rgba(18, 21, 35, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xl);
     padding: 28px;
-    box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 25px 60px -15px rgba(44, 36, 27, 0.25);
     position: relative;
     max-height: 90vh;
     overflow-y: auto;
@@ -2569,7 +2572,7 @@ input {
 
 .form-textarea {
     width: 100%;
-    background: rgba(10, 12, 20, 0.8);
+    background: #ffffff;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     color: var(--text-primary);
@@ -2586,7 +2589,7 @@ input {
 }
 
 .cookie-guide {
-    background: rgba(255, 255, 255, 0.02);
+    background: #efe8dc;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     padding: 14px 18px;
@@ -2855,13 +2858,13 @@ input {
 }
 
 .progress-card {
-    background: rgba(22, 25, 44, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-subtle);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-radius: var(--radius-md);
     padding: 16px 20px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    box-shadow: 0 12px 32px rgba(44, 36, 27, 0.14), 0 0 0 1px rgba(44, 36, 27, 0.04);
     position: relative;
     overflow: hidden;
     transition: border-color 0.3s ease, box-shadow 0.3s ease;
